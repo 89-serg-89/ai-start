@@ -1,0 +1,9 @@
+version: "3.8"
+services:
+  ai-agents:
+    build: .
+    container_name: ai-coding-agents
+    env_file:
+      - .env
+    volumes:
+      - ./generated-code:/app/generated-code
