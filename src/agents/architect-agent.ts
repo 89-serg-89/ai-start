@@ -8,17 +8,16 @@ export class ArchitectAgent extends BaseAgent {
 
   async execute(requirements: string): Promise<AgentResult> {
     try {
-      // Добавляем требование JSON прямо в задачу, чтобы не засорять общий конфиг
       const prompt = `Создай техническое задание (список файлов) для проекта: "${requirements}".
       
-      ВАЖНО: Ответь СТРОГО в формате JSON объекта:
-      {"projectName": "название", "files": [{"name": "имя_файла", "description": "описание"}]}
-      
-      Не пиши никакого текста до или после JSON.`;
+      ВАЖНО:
+      1. Включай только ТЕКСТОВЫЕ файлы (html, css, js, ts, json, md).
+      2. НЕ включай изображения (png, jpg) или бинарные файлы.
+      3. Ответь СТРОГО в формате JSON: {"projectName": "string", "files": [{"name": "string", "description": "string"}]}
+      4. Не пиши никакого текста до или после JSON.`;
 
       let response = await this.callLLM(prompt);
 
-      // Очистка от markdown и лишнего текста
       response = response
         .replace(/```json/g, "")
         .replace(/```/g, "")
@@ -26,9 +25,7 @@ export class ArchitectAgent extends BaseAgent {
       const start = response.indexOf("{");
       const end = response.lastIndexOf("}");
 
-      if (start === -1 || end === -1) {
-        throw new Error("Response does not contain valid JSON structure");
-      }
+      if (start === -1 || end === -1) throw new Error("Invalid JSON structure");
 
       const jsonStr = response.substring(start, end + 1);
       const plan: ProjectPlan = JSON.parse(jsonStr);
