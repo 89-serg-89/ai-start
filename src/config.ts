@@ -26,7 +26,7 @@ export function getSystemConfig(): SystemConfig {
     architect: {
       name: "Architect",
       llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.7, 2000),
-      systemPrompt: `Ты Senior Architect. Составляй четкие ТЗ и списки файлов в формате JSON.`,
+      systemPrompt: `Ты Senior Software Architect. Составляй ТЗ в формате JSON: {"projectName": "...", "files": [...]}. Не пиши лишний текст.`,
     },
     coder: {
       name: "CoderAgent",

@@ -39,17 +39,16 @@ export class TeamLeadAgent {
       const testRes = await this.tester.execute(tempPath);
       if (!testRes.success) continue;
 
-      const report = testRes.data.report;
+      const { report, hasCriticalErrors } = testRes.data;
 
-      // 4. Проверяем наличие критических ошибок
-      if (!report.includes("❌")) {
-        console.log(`✅ TeamLead: Файл ${fileName} принят без критических ошибок.`);
+      // Если нет критических ошибок (или файл не TS/JS), считаем принятым
+      if (!hasCriticalErrors) {
+        console.log(`✅ TeamLead: Файл ${fileName} принят.`);
         return { success: true, content: currentCode };
       }
 
-      console.log(`⚠️ TeamLead: Найдены ошибки в ${fileName}. Отправляю на доработку...`);
-      // Обновляем задачу, добавляя отчет об ошибках
-      task = `ИСПРАВЬ ОШИБКИ В ФАЙЛЕ ${fileName}:\n${report}\n\nИсходное требование: ${fileDesc}`;
+      console.log(`⚠️ TeamLead: Критические ошибки в ${fileName}. Исправляем...`);
+      task = `ИСПРАВЬ КРИТИЧЕСКИЕ ОШИБКИ В ${fileName}:\n${report}\n\nИсходное требование: ${fileDesc}`;
     }
 
     return {
