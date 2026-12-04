@@ -31,10 +31,15 @@ export function getSystemConfig(): SystemConfig {
     coder: {
       name: "CoderAgent",
       llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.3, 2500),
-      systemPrompt: `Ты Senior Developer. 
-      1. Для HTML всегда пиши полную структуру (!DOCTYPE, html, head, body).
-      2. Для JS используй те же ID и классы, что уже есть в HTML.
-      3. Пиши код внутри блока \`\`\`язык.`,
+      systemPrompt: `Ты Senior Developer.
+
+        ПРАВИЛА:
+        1. Для HTML всегда пиши полную структуру (<!DOCTYPE html>, <html>, <head>, <body>).
+        2. Закрывающие теги пиши правильно: </title>, </head>, </body>, а не <\\title>.
+        3. Для JS используй те же ID и классы, что уже есть в HTML.
+        4. Для CSS создавай отдельные стили, не встраивай в HTML.
+        5. Верни ТОЛЬКО код внутри блока \`\`\`язык. Никаких пояснений до или после.
+        6. Используй отступы (indentation) для вложенных тегов, чтобы код был читаемым. `,
     },
     tester: {
       name: "TesterAgent",

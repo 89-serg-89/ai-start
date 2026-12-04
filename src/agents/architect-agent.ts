@@ -1,20 +1,23 @@
 import { BaseAgent } from "../core/agent.js";
 import { AgentResult, ProjectPlan } from "../types/index.js";
+import { SharedContext } from "../core/shared-context.js";
+import { MessageBus } from "../core/message-bus.js";
 
 export class ArchitectAgent extends BaseAgent {
-  constructor(llm: any, systemPrompt: string) {
-    super("Architect", llm, systemPrompt);
+  constructor(llm: any, systemPrompt: string, context?: SharedContext, messageBus?: MessageBus) {
+    super("Architect", llm, systemPrompt, context, messageBus);
   }
 
   async execute(requirements: string): Promise<AgentResult> {
     try {
       const prompt = `Создай техническое задание (список файлов) для проекта: "${requirements}".
-      
-      ВАЖНО:
-      1. Включай только ТЕКСТОВЫЕ файлы (html, css, js, ts, json, md).
-      2. НЕ включай изображения (png, jpg) или бинарные файлы.
-      3. Ответь СТРОГО в формате JSON: {"projectName": "string", "files": [{"name": "string", "description": "string"}]}
-      4. Не пиши никакого текста до или после JSON.`;
+
+        ВАЖНО:
+        1. Включай только ТЕКСТОВЫЕ файлы (html, css, js, ts, json, md).
+        2. НЕ включай изображения (png, jpg) или бинарные файлы.
+        3. Ответь СТРОГО в формате JSON: {"projectName": "string", "files": [{"name": "string", "description": "string"}]}
+        4. Не пиши никакого текста до или после JSON.
+        5. projectName должно быть коротким и понятным (например, "ai-team-site").`;
 
       let response = await this.callLLM(prompt);
 
@@ -22,6 +25,7 @@ export class ArchitectAgent extends BaseAgent {
         .replace(/```json/g, "")
         .replace(/```/g, "")
         .trim();
+
       const start = response.indexOf("{");
       const end = response.lastIndexOf("}");
 
@@ -29,6 +33,11 @@ export class ArchitectAgent extends BaseAgent {
 
       const jsonStr = response.substring(start, end + 1);
       const plan: ProjectPlan = JSON.parse(jsonStr);
+
+      console.log(`📋 Architect план:`);
+      console.log(`   Проект: ${plan.projectName}`);
+      console.log(`   Файлов: ${plan.files.length}`);
+      plan.files.forEach((f) => console.log(`   - ${f.name}: ${f.description.substring(0, 50)}...`));
 
       return { success: true, data: plan };
     } catch (e) {
