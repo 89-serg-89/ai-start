@@ -25,13 +25,16 @@ export function getSystemConfig(): SystemConfig {
     },
     architect: {
       name: "Architect",
-      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.7, 2000),
-      systemPrompt: `Ты Senior Software Architect. Составляй ТЗ в формате JSON: {"projectName": "...", "files": [...]}. Не пиши лишний текст.`,
+      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.5, 2000),
+      systemPrompt: `Ты Senior Architect. Составляй ТЗ. Обязательно включай index.html с полной структурой (DOCTYPE, head, body).`,
     },
     coder: {
       name: "CoderAgent",
       llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.3, 2500),
-      systemPrompt: `Ты Senior TypeScript Developer. Пиши чистый код внутри блока \`\`\`typescript.`,
+      systemPrompt: `Ты Senior Developer. 
+      1. Для HTML всегда пиши полную структуру (!DOCTYPE, html, head, body).
+      2. Для JS используй те же ID и классы, что уже есть в HTML.
+      3. Пиши код внутри блока \`\`\`язык.`,
     },
     tester: {
       name: "TesterAgent",

@@ -48,6 +48,9 @@ export class ProjectManager {
     }
 
     if (finalFiles.length > 0) {
+      await teamLead.integrateFiles(finalFiles);
+
+      // 4. Сохранение
       const path = await this.fs.saveProjectFiles(finalFiles, sessionFolder);
       return { success: true, path };
     }

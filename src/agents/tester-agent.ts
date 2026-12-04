@@ -18,12 +18,14 @@ export class TesterAgent extends BaseAgent {
       const ext = path.extname(filepath).toLowerCase();
 
       let specificPrompt = "";
-      if (ext === ".html")
-        specificPrompt = "Ты HTML Validator. Проверь разметку на наличие незакрытых тегов. НЕ требуй TypeScript.";
-      else if (ext === ".css") specificPrompt = "Ты CSS Linter. Ищи синтаксические ошибки.";
+      if (ext === ".html") {
+        specificPrompt = `Ты HTML Validator.
+        1. Проверь наличие <!DOCTYPE>, <html>, <head>, <body>.
+        2. ❌ КРИТИЧЕСКАЯ ОШИБКА: Если в <head> нет <link> на CSS или перед </body> нет <script> на JS.
+        3. Проверь, что все id из script.js присутствуют в разметке.`;
+      } else if (ext === ".css") specificPrompt = "Ты CSS Linter. Ищи синтаксические ошибки.";
       else if (ext === ".js" || ext === ".ts")
         specificPrompt = "Ты JS/TS Expert. Ищи ❌ КРИТИЧЕСКИЕ ошибки (синтаксис, undefined variables).";
-      else if (ext === ".md") specificPrompt = "Проверь Markdown на корректность форматирования.";
       else specificPrompt = "Проверь код на синтаксические ошибки.";
 
       const prompt = `${specificPrompt}
@@ -35,8 +37,9 @@ export class TesterAgent extends BaseAgent {
 
       const report = await this.llm.chat([{ role: "user", content: prompt }]);
 
+      // Сохраняем отчет в чистую зону
       const reportFile = this.fs.generateFilename("report", "md");
-      await this.fs.saveCode(reportFile, report);
+      await this.fs.saveReport(reportFile, report);
 
       const hasCriticalErrors = report.includes("❌ КРИТИЧЕСКИЕ") && (ext === ".js" || ext === ".ts");
 
