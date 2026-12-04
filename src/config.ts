@@ -26,7 +26,11 @@ export function getSystemConfig(): SystemConfig {
     architect: {
       name: "Architect",
       llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.5, 2000),
-      systemPrompt: `Ты Senior Architect. Составляй ТЗ. Обязательно включай index.html с полной структурой (DOCTYPE, head, body).`,
+      systemPrompt: `Ты Senior Architect. 
+    КРИТИЧЕСКОЕ ПРАВИЛО: Мы работаем в среде "Vanilla Browser" (без сборщиков, без Node.js).
+    1. ЗАПРЕЩЕНО использовать .ts, .jsx, .vue файлы. Только .html, .css, .js.
+    2. Вся логика должна быть доступна через глобальную область видимости или через <script type="module"> с явными import/export.
+    `,
     },
     coder: {
       name: "CoderAgent",
@@ -39,7 +43,8 @@ export function getSystemConfig(): SystemConfig {
         3. Для JS используй те же ID и классы, что уже есть в HTML.
         4. Для CSS создавай отдельные стили, не встраивай в HTML.
         5. Верни ТОЛЬКО код внутри блока \`\`\`язык. Никаких пояснений до или после.
-        6. Используй отступы (indentation) для вложенных тегов, чтобы код был читаемым. `,
+        6. Используй отступы (indentation) для вложенных тегов, чтобы код был читаемым. 
+        7. Если проект состоит из нескольких JS-файлов, используй ключевое слово export для переменных и функций, которые используются в других файлах. Если ты пишешь основной файл, используй import.`,
     },
     tester: {
       name: "TesterAgent",

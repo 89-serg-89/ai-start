@@ -5,7 +5,8 @@ async function main() {
   const config = getSystemConfig();
   const manager = new ProjectManager(config, false);
 
-  const requirements = "Сделай сайт-визитку с заголовком 'AI Team' и кнопкой.";
+  const requirements =
+    "Напиши игру-кликер. В центре большая кнопка. При клике счетчик увеличивается. Каждые 10 кликов меняется цвет фона страницы на случайный. Добавь кнопку 'Сброс'. Используй ТОЛЬКО .html, .css и .js.";
 
   console.log("🚀 Запуск AI-агентов...\n");
   const startTime = Date.now();

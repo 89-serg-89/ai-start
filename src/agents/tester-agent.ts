@@ -54,29 +54,33 @@ export class TesterAgent extends BaseAgent {
 
       if (ext === ".html") {
         specificPrompt = `Ты HTML Validator.
-1. Проверь наличие <!DOCTYPE>, <html>, <head>, <body>.
-2. ❌ КРИТИЧЕСКАЯ ОШИБКА: Если закрывающие теги написаны как <\\tag> вместо </tag>.
-3. ❌ КРИТИЧЕСКАЯ ОШИБКА: Если в <head> нет <link> на CSS или перед </body> нет <script> на JS.`;
+          1. Проверь наличие <!DOCTYPE>, <html>, <head>, <body>.
+          2. ❌ КРИТИЧЕСКАЯ ОШИБКА: Если закрывающие теги написаны как <\\tag> вместо </tag>.
+          3. ❌ КРИТИЧЕСКАЯ ОШИБКА: Если в <head> нет <link> на CSS или перед </body> нет <script> на JS.`;
       } else if (ext === ".css") {
         specificPrompt = `Ты CSS Linter. Ищи синтаксические ошибки.`;
       } else if (ext === ".js" || ext === ".ts") {
-        specificPrompt = `Ты JS/TS Expert. Ищи ❌ КРИТИЧЕСКИЕ ошибки (синтаксис, undefined variables).`;
+        specificPrompt = `Ты JS Expert. 
+          У тебя есть контекст HTML-файла проекта.
+          1. Проверь, что все document.getElementById('...') соответствуют ID в HTML.
+          2. Проверь, что все classList.add/remove соответствуют классам в CSS.
+          3. Ищи использование eval(), innerHTML с пользовательским вводом и другие уязвимости.`;
       } else {
         specificPrompt = `Проверь код на синтаксические ошибки.`;
       }
 
       const prompt = `${specificPrompt}
 
-Проанализируй этот код (${actualFileName}):
+        Проанализируй этот код (${actualFileName}):
 
-\`\`\`
-${code}
-\`\`\`
+        \`\`\`
+        ${code}
+        \`\`\`
 
-Ответь в формате:
-❌ КРИТИЧЕСКИЕ ОШИБКИ: (перечисли или напиши "нет")
-⚠️ ПРЕДУПРЕЖДЕНИЯ: (перечисли или напиши "нет")
-💡 РЕКОМЕНДАЦИИ: (перечисли или напиши "нет")`;
+        Ответь в формате:
+        ❌ КРИТИЧЕСКИЕ ОШИБКИ: (перечисли или напиши "нет")
+        ⚠️ ПРЕДУПРЕЖДЕНИЯ: (перечисли или напиши "нет")
+        💡 РЕКОМЕНДАЦИИ: (перечисли или напиши "нет")`;
 
       const report = await this.llm.chat([{ role: "user", content: prompt }]);
 
