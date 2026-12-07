@@ -40,6 +40,7 @@ export class CoderAgent extends BaseAgent {
         2. Если это HTML - включи полную структуру (DOCTYPE, html, head, body).
         3. Если это CSS/JS - используй те же селекторы и ID, что уже есть в HTML.
         4. Верни ТОЛЬКО код внутри блока \`\`\`язык.
+        5. Если проект состоит только из html/css/js, НЕ пиши инструкции по установке Node.js или npm. Пиши: 'Просто открой index.html в браузере
         `;
 
       const response = await this.callLLM(fullPrompt);

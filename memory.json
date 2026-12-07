@@ -1,0 +1,28 @@
+[
+  {
+    "id": "1796632039617",
+    "taskType": "clicker",
+    "success": true,
+    "lessons": [],
+    "bestStructure": [
+      "index.html",
+      "style.css",
+      "script.js"
+    ],
+    "timestamp": 1796632039617
+  },
+  {
+    "id": "1796632460593",
+    "taskType": "calculator",
+    "success": true,
+    "lessons": [],
+    "bestStructure": [
+      "index.html",
+      "styles.css",
+      "script.js",
+      "quotes.json",
+      "README.md"
+    ],
+    "timestamp": 1796634423080
+  }
+]

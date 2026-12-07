@@ -128,10 +128,22 @@ export class TeamLeadAgent {
   async integrateFiles(files: { name: string; content: string }[]): Promise<void> {
     console.log(`\n🔗 TeamLead: Начинаю фазу интеграции...`);
 
+    const cssFiles = files.filter((f) => f.name.endsWith(".css")).map((f) => f.name);
     const htmlFile = files.find((f) => f.name === "index.html");
     if (!htmlFile) {
       console.log("  ℹ️ Нет index.html, пропускаю интеграцию");
       return;
+    }
+
+    if (htmlFile && cssFiles.length > 0) {
+      // Проверяем, есть ли реальное имя файла CSS внутри HTML
+      const isLinked = cssFiles.some((cssName) => htmlFile.content.includes(`href="${cssName}"`));
+
+      if (!isLinked) {
+        console.warn(`⚠️ [TeamLead] Внимание! Файл ${cssFiles[0]} не подключен в HTML корректно. Исправляю...`);
+        // Здесь можно автоматически заменить href на правильное имя
+        htmlFile.content = htmlFile.content.replace(/href="[^"]*\.css"/, `href="${cssFiles[0]}"`);
+      }
     }
 
     // Проверяем связи HTML с CSS и JS
@@ -165,6 +177,51 @@ export class TeamLeadAgent {
       }
     } else {
       console.error(`  ❌ Ошибка интеграции: ${result.error}`);
+    }
+  }
+
+  /**
+   * Разрабатывает файл, передавая ему весь уже созданный код как контекст
+   */
+  async developFileWithContext(fileName: string, fileDesc: string): Promise<FileResult> {
+    console.log(`👷‍♂️ TeamLead: Генерирую ${fileName} с учетом контекста...`);
+
+    // 1. Собираем контекст из уже готовых файлов
+    const context = this.context.getAllFilesContext();
+
+    // 2. Формируем задачу для Coder'а
+    const task = `
+      ЗАДАЧА: Создай файл '${fileName}'.
+      ОПИСАНИЕ: ${fileDesc}
+
+      СУЩЕСТВУЮЩИЙ КОД ПРОЕКТА (ОПИРАЙСЯ НА НЕГО):
+      ${context}
+
+      СТРОГИЕ ПРАВИЛА:
+      1. Используй ТОЛЬКО те ID и классы, которые уже есть в HTML/CSS выше.
+      2. Если ты пишешь CSS, используй классы из HTML.
+      3. Если ты пишешь JS, используй ID из HTML и классы из CSS.
+      4. Не выдумывай новые имена файлов.
+      `;
+
+    // 3. Вызываем Coder'а
+    const coderResult = await this.coder.execute(task);
+
+    if (!coderResult.success) return { success: false, error: coderResult.error };
+
+    const code = coderResult.data.code;
+
+    // 4. Сразу сохраняем в общий контекст, чтобы следующий файл его увидел
+    this.context.addFile(fileName, code);
+
+    // 5. Тестируем (Tester тоже видит контекст!)
+    const testResult = await this.tester.execute(code, fileName);
+
+    if (testResult.success && !testResult.data.hasCriticalErrors) {
+      return { success: true, content: code };
+    } else {
+      // Если есть ошибки, можно добавить цикл исправлений, как было раньше
+      return { success: false, error: testResult.error || "Критические ошибки стиля/логики" };
     }
   }
 }

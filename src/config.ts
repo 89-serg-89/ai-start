@@ -27,10 +27,10 @@ export function getSystemConfig(): SystemConfig {
       name: "Architect",
       llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.5, 2000),
       systemPrompt: `Ты Senior Architect. 
-    КРИТИЧЕСКОЕ ПРАВИЛО: Мы работаем в среде "Vanilla Browser" (без сборщиков, без Node.js).
-    1. ЗАПРЕЩЕНО использовать .ts, .jsx, .vue файлы. Только .html, .css, .js.
-    2. Вся логика должна быть доступна через глобальную область видимости или через <script type="module"> с явными import/export.
-    `,
+        КРИТИЧЕСКОЕ ПРАВИЛО: Мы работаем в среде "Vanilla Browser" (без сборщиков, без Node.js).
+        1. ЗАПРЕЩЕНО использовать .ts, .jsx, .vue файлы. Только .html, .css, .js.
+        2. Вся логика должна быть доступна через глобальную область видимости или через <script type="module"> с явными import/export.
+        `,
     },
     coder: {
       name: "CoderAgent",

@@ -61,10 +61,11 @@ export class TesterAgent extends BaseAgent {
         specificPrompt = `Ты CSS Linter. Ищи синтаксические ошибки.`;
       } else if (ext === ".js" || ext === ".ts") {
         specificPrompt = `Ты JS Expert. 
-          У тебя есть контекст HTML-файла проекта.
-          1. Проверь, что все document.getElementById('...') соответствуют ID в HTML.
-          2. Проверь, что все classList.add/remove соответствуют классам в CSS.
-          3. Ищи использование eval(), innerHTML с пользовательским вводом и другие уязвимости.`;
+          У тебя есть контекст HTML-файла проекта. Используй лучшие практики тестирования
+          1. Если в проекте есть .json файлы, ты НЕ МОЖЕШЬ использовать import/export для них. 
+          2. Ты ОБЯЗАН использовать fetch('./file.json') или встроить данные прямо в JS-массив.
+          3. Проверь, что все ID из document.getElementById существуют в index.html.
+          `;
       } else {
         specificPrompt = `Проверь код на синтаксические ошибки.`;
       }

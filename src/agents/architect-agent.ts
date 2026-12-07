@@ -8,9 +8,9 @@ export class ArchitectAgent extends BaseAgent {
     super("Architect", llm, systemPrompt, context, messageBus);
   }
 
-  async execute(requirements: string): Promise<AgentResult> {
+  async execute(requirements: string, insights?: string): Promise<AgentResult> {
     try {
-      const prompt = `Создай техническое задание (список файлов) для проекта: "${requirements}".
+      const prompt = `Создай техническое задание для проекта: "${requirements}". ${insights ? insights : ""}
 
         ВАЖНО:
         1. Включай только ТЕКСТОВЫЕ файлы (html, css, js, ts, json, md).
