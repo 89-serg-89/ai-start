@@ -186,6 +186,8 @@ ${feedback ? `\nПРЕДЫДУЩИЙ ОТВЕТ НЕ ПРОШЁЛ ВАЛИДАЦ
 6. Не дроби простые задачи: 3-5 файлов достаточно.
 7. dependsOn указывай явно (styles.css и script.js зависят от index.html).
 8. suggestedCommands — массив объектов {"command","args"} или пустой []. Только план, не исполнение.
+9. Для browser-проекта используй канонические имена: index.html, styles.css, script.js.
+    Не изобретай app.js/main.js/style.css без необходимости.
 `;
   }
 

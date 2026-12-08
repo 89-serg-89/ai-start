@@ -38,12 +38,42 @@ export class WorkspaceTool {
     await fs.mkdir(this.tmpDir, { recursive: true });
   }
 
-  async initManifest(plan: ProjectPlan, requirements: string): Promise<WorkspaceManifest> {
+  async initManifest(
+    plan: ProjectPlan,
+    requirements: string,
+    mode: "fresh" | "resume" = "fresh",
+  ): Promise<WorkspaceManifest> {
     await this.ensure();
 
     const existing = await this.readManifest();
-    if (existing) {
+
+    if (existing && mode === "resume") {
+      // Режим продолжения (будущий refine): только ДОБАВЛЯЕМ новые файлы из плана,
+      // существующие записи не трогаем.
+      let changed = false;
+      for (const file of plan.files) {
+        const safeName = this.normalizeRelativePath(file.name);
+        if (!existing.files[safeName]) {
+          existing.files[safeName] = {
+            name: safeName,
+            description: file.description,
+            taskType: file.taskType,
+            dependsOn: file.dependsOn ?? [],
+            status: "planned",
+            attempts: 0,
+          };
+          changed = true;
+        }
+      }
+      if (changed) await this.writeManifest(existing);
       return existing;
+    }
+
+    if (existing && mode === "fresh") {
+      // Архивируем старый манифест, чтобы история прогонов не терялась
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      await fs.rename(this.manifestPath, path.join(this.reportsDir, `manifest-${stamp}.json`));
+      console.log(`📦 [Workspace] Существующий проект обнаружен — старый manifest архивирован в .agent/reports/`);
     }
 
     const now = new Date().toISOString();

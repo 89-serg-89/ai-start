@@ -58,7 +58,7 @@ export class ProjectManager {
     }
 
     const workspace = new WorkspaceTool("./workspace", plan.projectName);
-    await workspace.initManifest(plan, requirements);
+    await workspace.initManifest(plan, requirements, "fresh");
 
     console.log(`📐 Architect: ТЗ готов.`);
     console.log(`📁 Рабочая папка: ${workspace.getWorkspacePath()}`);
