@@ -112,7 +112,7 @@ export class TesterAgent extends BaseAgent {
       };
 
       const reportFile = await this.workspace.saveReport(
-        `test-${this.safeName(input.fileName)}.md`,
+        `test-${this.safeName(input.fileName)}-${Date.now()}.md`,
         finalReport.report,
       );
 
@@ -191,6 +191,27 @@ export class TesterAgent extends BaseAgent {
       }
     }
 
+    if (input.taskType === "css") {
+      const noComments = code.replace(/\/\*[\s\S]*?\*\//g, "");
+      if (/^\s*\{/m.test(noComments)) {
+        issues.push("CSS: блок правил без селектора (возможно, потерян '*').");
+      }
+      const open = (noComments.match(/\{/g) ?? []).length;
+      const close = (noComments.match(/\}/g) ?? []).length;
+      if (open !== close) {
+        issues.push(`CSS: несбалансированные скобки: { ${open} шт, } ${close} шт.`);
+      }
+    }
+
+    if (input.taskType === "javascript" && this.context?.hasFile("index.html")) {
+      const html = this.context.getFile("index.html")!;
+      for (const m of input.code.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+        if (!new RegExp(`id=["']${m[1]}["']`).test(html)) {
+          issues.push(`JS: getElementById('${m[1]}') — элемента с таким id нет в index.html.`);
+        }
+      }
+    }
+
     return issues;
   }
 
@@ -237,6 +258,19 @@ export class TesterAgent extends BaseAgent {
       const criticalErrors = this.sectionToItems(criticalSection);
       const warnings = this.sectionToItems(warningSection);
       const recommendations = this.sectionToItems(recommendationSection);
+
+      // Если модель не вернула ни одной распознанной секции — отчёт невалиден.
+      // Не пропускаем код молча (fail-closed).
+      if (!criticalSection.trim() && !warningSection.trim() && !recommendationSection.trim()) {
+        return {
+          passed: false,
+          hasCriticalErrors: true,
+          criticalErrors: ["Тестер вернул нераспознаваемый отчёт. Требуется повторная проверка файла."],
+          warnings: [],
+          recommendations: [],
+          report: response,
+        };
+      }
 
       return {
         passed: criticalErrors.length === 0,

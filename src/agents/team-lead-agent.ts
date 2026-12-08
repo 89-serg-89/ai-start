@@ -51,6 +51,7 @@ export class TeamLeadAgent {
 
     await this.workspace.markFileStatus(file.name, "in_progress");
 
+    const lessons: string[] = [];
     let lastCode = "";
     let lastTestReport: FileTestReport | undefined;
     let lastError = "";
@@ -152,10 +153,13 @@ export class TeamLeadAgent {
           content: lastCode,
           attempts: attempt,
           testReport: lastTestReport,
+          lessons,
         };
       }
 
       lastError = lastTestReport.criticalErrors.join("; ");
+
+      lessons.push(`${file.name} (попытка ${attempt}): ${lastTestReport.criticalErrors.join("; ").slice(0, 250)}`);
 
       console.log(`  ⚠️ Найдены критические ошибки:`);
       for (const issue of lastTestReport.criticalErrors) {
@@ -184,6 +188,7 @@ export class TeamLeadAgent {
         attempts: this.maxRetries,
         testReport: lastTestReport,
         error: `Не удалось создать ${file.name} после ${this.maxRetries} попыток. Последняя версия сохранена как failed.`,
+        lessons,
       };
     }
 
@@ -197,6 +202,7 @@ export class TeamLeadAgent {
       fileName: file.name,
       attempts: this.maxRetries,
       error: `Не удалось создать ${file.name}: ${lastError || "Coder не вернул код"}`,
+      lessons: [],
     };
   }
 
@@ -262,6 +268,7 @@ export class TeamLeadAgent {
 
   private buildInitialPrompt(input: { file: ProjectFile; plan: ProjectPlan; requirements: string }): string {
     const { file, plan, requirements } = input;
+    const lessons = this.getLessonsBlock();
 
     return `
       Создай файл: ${file.name}
@@ -289,6 +296,7 @@ export class TeamLeadAgent {
 
       СПЕЦИФИЧЕСКИЕ ПРАВИЛА:
       ${this.rulesForFile(file, plan)}
+      ${lessons}
 
       Верни полный код файла ${file.name}.
       `;
@@ -303,6 +311,7 @@ export class TeamLeadAgent {
     error: string;
   }): string {
     const { file, plan, requirements, previousCode, testReport, error } = input;
+    const lessons = this.getLessonsBlock();
 
     return `
       Исправь файл: ${file.name}
@@ -336,6 +345,7 @@ export class TeamLeadAgent {
       3. Не меняй имя файла.
       4. Не удаляй нужную функциональность.
       5. Верни полный обновленный код файла.
+      ${lessons}
       `;
   }
 
@@ -402,5 +412,18 @@ export class TeamLeadAgent {
 
   private safeName(fileName: string): string {
     return fileName.replace(/[^\w.-]/g, "_");
+  }
+
+  /**
+   * Уроки прошлых прогонов, положенные ProjectManager'ом в SharedContext.
+   * Возвращает готовый блок для промпта или пустую строку.
+   */
+  private getLessonsBlock(): string {
+    const raw = this.context.getMetadata("lessons");
+    if (typeof raw !== "string" || !raw.trim()) return "";
+
+    return `
+      УРОКИ ИЗ ПРОШЛЫХ ПРОГОНОВ ЭТОГО ТИПА ПРОЕКТА (обязательно учти):
+      ${raw}`;
   }
 }

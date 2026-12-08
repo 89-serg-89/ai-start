@@ -103,4 +103,21 @@ export class MemoryBank {
 
     return found ? insights : "";
   }
+
+  /**
+   * Точный поиск по taskType из плана Architect.
+   * Решает проблему "русский текст задачи не содержит английский слаг".
+   */
+  getInsightsByType(taskType: string): string {
+    const m = this.memories.find((x) => x.taskType === taskType);
+    if (!m) return "";
+
+    let out = `\n📚 ИЗ ПРОШЛОГО ОПЫТА (тип: ${taskType}):\n`;
+    out += `  Проверенная структура: ${m.bestStructure.join(", ")}\n`;
+    if (m.lessons.length > 0) {
+      out += `  Ошибки, которых нужно избегать:\n`;
+      for (const l of m.lessons) out += `    - ${l}\n`;
+    }
+    return out;
+  }
 }

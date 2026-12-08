@@ -52,6 +52,11 @@ export class ProjectManager {
 
     const plan = planRes.data;
 
+    const typeInsights = this.memory.getInsightsByType(plan.taskType);
+    if (typeInsights) {
+      this.context.setMetadata("lessons", typeInsights);
+    }
+
     const workspace = new WorkspaceTool("./workspace", plan.projectName);
     await workspace.initManifest(plan, requirements);
 
@@ -73,23 +78,20 @@ export class ProjectManager {
 
     const createdFiles: string[] = [];
     const failedFiles: string[] = [];
-    const errorLessons: string[] = [];
+    const allLessons: string[] = [];
 
     for (const file of sortedFiles) {
       console.log(`\n📄 Разработка файла: ${file.name}`);
 
-      const devRes = await teamLead.developFile({
-        file,
-        plan,
-        requirements,
-      });
+      const devRes = await teamLead.developFile({ file, plan, requirements });
+
+      allLessons.push(...(devRes.lessons ?? []));
 
       if (devRes.success) {
         createdFiles.push(file.name);
       } else {
         failedFiles.push(file.name);
-        errorLessons.push(`${file.name}: ${devRes.error}`);
-
+        allLessons.push(`${file.name}: ${devRes.error}`);
         console.error(`⚠️ Не удалось создать файл: ${file.name}`);
         console.error(`   Ошибка: ${devRes.error}`);
       }
@@ -109,7 +111,7 @@ export class ProjectManager {
       taskType: plan.taskType,
       files: createdFiles,
       success,
-      lessons: errorLessons,
+      lessons: allLessons,
     });
 
     console.log(`\n📊 Статистика:`);

@@ -124,6 +124,7 @@ export interface FileResult {
   content?: string;
   attempts?: number;
   testReport?: FileTestReport;
+  lessons?: string[];
   error?: string;
 }
 
