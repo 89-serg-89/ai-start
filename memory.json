@@ -4,11 +4,7 @@
     "taskType": "clicker",
     "success": true,
     "lessons": [],
-    "bestStructure": [
-      "index.html",
-      "style.css",
-      "script.js"
-    ],
+    "bestStructure": ["index.html", "style.css", "script.js"],
     "timestamp": 1796632039617
   },
   {
@@ -16,13 +12,7 @@
     "taskType": "calculator",
     "success": true,
     "lessons": [],
-    "bestStructure": [
-      "index.html",
-      "styles.css",
-      "script.js",
-      "quotes.json",
-      "README.md"
-    ],
+    "bestStructure": ["index.html", "styles.css", "script.js", "quotes.json", "README.md"],
     "timestamp": 1796634423080
   },
   {
@@ -30,11 +20,7 @@
     "taskType": "general",
     "success": false,
     "lessons": [],
-    "bestStructure": [
-      "index.html",
-      "style.css",
-      "README.md"
-    ],
+    "bestStructure": ["index.html", "style.css", "README.md"],
     "timestamp": 1796714449718
   },
   {
@@ -42,23 +28,17 @@
     "taskType": "news-post",
     "success": true,
     "lessons": [],
-    "bestStructure": [
-      "index.html",
-      "styles.css",
-      "app.js"
-    ],
+    "bestStructure": ["index.html", "styles.css", "app.js"],
     "timestamp": 1796715378145
   },
   {
     "id": "1796722868512",
     "taskType": "news-feed",
     "success": true,
-    "lessons": [],
-    "bestStructure": [
-      "index.html",
-      "styles.css",
-      "script.js"
+    "lessons": [
+      "ES-модули не работают через file:// — для type=module нужен HTTP-сервер; не использовать module для single-file plain JS"
     ],
+    "bestStructure": ["index.html", "styles.css", "script.js"],
     "timestamp": 1796744391903
   }
 ]
