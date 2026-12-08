@@ -134,6 +134,7 @@ export class ProjectManager {
     else if (lowerTask.includes("кликер")) type = "clicker";
     else if (lowerTask.includes("todo") || lowerTask.includes("задач")) type = "todo-list";
     else if (lowerTask.includes("сайт") || lowerTask.includes("визитк")) type = "website";
+    else if (lowerTask.includes("новост")) type = "news-post";
 
     await this.memory.save({
       id: Date.now().toString(),
