@@ -30,25 +30,18 @@ export class MemoryBank {
   }
 
   async save(entry: MemoryEntry): Promise<void> {
-    // Ищем, есть ли уже запись с таким же типом задачи
-    const existingIndex = this.memories.findIndex((m) => m.taskType === entry.taskType);
+    const idx = this.memories.findIndex((m) => m.taskType === entry.taskType);
 
-    if (existingIndex !== -1) {
-      // Если запись есть, обновляем её (например, подтверждаем, что структура все еще актуальна)
-      console.log(`🔄 [MemoryBank] Обновление существующего урока: "${entry.taskType}"`);
-
-      // Можно добавить логику "голосования": если снова успех, повышаем уверенность
-      this.memories[existingIndex].timestamp = entry.timestamp;
-      // Если в прошлый раз были ошибки, а сейчас нет — очищаем lessons
-      if (entry.success && this.memories[existingIndex].lessons.length > 0) {
-        this.memories[existingIndex].lessons = [];
-      }
+    if (idx !== -1) {
+      const existing = this.memories[idx];
+      existing.timestamp = entry.timestamp;
+      existing.success = entry.success;
+      if (entry.bestStructure.length > 0) existing.bestStructure = entry.bestStructure;
+      // накапливаем уникальные уроки, ограничиваем размер
+      existing.lessons = [...new Set([...existing.lessons, ...entry.lessons])].slice(-10);
     } else {
-      // Если такой задачи еще не было, добавляем новую
-      console.log(`💾 [MemoryBank] Сохранен новый урок: "${entry.taskType}"`);
       this.memories.push(entry);
     }
-
     await fs.writeFile(this.memoryPath, JSON.stringify(this.memories, null, 2));
   }
 

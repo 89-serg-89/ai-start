@@ -1,7 +1,7 @@
 import { ArchitectAgent } from "../agents/architect-agent.js";
 import { TeamLeadAgent } from "../agents/team-lead-agent.js";
-import { FileSystemTool } from "../tools/file-system.js";
-import { SystemConfig, ProjectResult } from "../types/index.js";
+import { WorkspaceTool } from "../tools/workspace-tool.js";
+import type { ProjectFile, ProjectPlan, ProjectResult, SystemConfig } from "../types/index.js";
 import { LLMProviderFactory } from "./llm-provider.js";
 import { SharedContext } from "./shared-context.js";
 import { MessageBus } from "./message-bus.js";
@@ -10,13 +10,12 @@ import { MemoryBank } from "./memory-bank.js";
 export class ProjectManager {
   private architect: ArchitectAgent;
   private config: SystemConfig;
-  private fs: FileSystemTool;
   private context: SharedContext;
   private messageBus: MessageBus;
   private verbose: boolean;
   private memory: MemoryBank;
 
-  constructor(config: SystemConfig, verbose: boolean = false) {
+  constructor(config: SystemConfig, verbose = false) {
     this.config = config;
     this.context = new SharedContext();
     this.messageBus = new MessageBus();
@@ -29,8 +28,6 @@ export class ProjectManager {
       this.context,
       this.messageBus,
     );
-
-    this.fs = new FileSystemTool();
   }
 
   async startProject(requirements: string): Promise<ProjectResult> {
@@ -38,110 +35,172 @@ export class ProjectManager {
 
     await this.memory.load();
 
-    const insights = this.memory.getInsights(requirements);
-    const crossInsights = this.memory.getCrossInsights(requirements);
+    const insights = this.memory.getInsights(requirements) + this.memory.getCrossInsights(requirements);
 
-    const fullInsights = insights + crossInsights;
-
-    if (fullInsights) {
+    if (insights.trim()) {
       console.log(`🧠 [Memory] Использую накопленный опыт...`);
     }
 
-    const planRes = await this.architect.execute(requirements, fullInsights);
-    if (!planRes.success) return { success: false, error: planRes.error };
+    const planRes = await this.architect.execute(requirements, insights);
 
-    const { projectName, files } = planRes.data;
+    if (!planRes.success) {
+      return {
+        success: false,
+        error: planRes.error,
+      };
+    }
 
-    // Определяем порядок генерации: сначала HTML, потом стили, потом скрипты
-    const fileOrder = ["index.html", "styles.css", "style.css", "script.js", "app.js"];
+    const plan = planRes.data;
 
-    // Сортируем файлы из плана так, чтобы они шли в этом порядке
-    const sortedFiles = files.sort((a, b) => {
-      const indexA = fileOrder.findIndex((ext) => a.name.endsWith(ext));
-      const indexB = fileOrder.findIndex((ext) => b.name.endsWith(ext));
-      return (indexA === -1 ? 99 : indexA) - (indexB === -1 ? 99 : indexB);
-    });
+    const workspace = new WorkspaceTool("./workspace", plan.projectName);
+    await workspace.initManifest(plan, requirements);
 
-    // Уникальная папка для сессии
-    const sessionFolder = `${projectName.replace(/\s+/g, "_")}_${Date.now()}`;
-    console.log(`📐 Architect: ТЗ готово. Рабочая папка: ${sessionFolder}`);
+    console.log(`📐 Architect: ТЗ готов.`);
+    console.log(`📁 Рабочая папка: ${workspace.getWorkspacePath()}`);
+    console.log(`🧾 Manifest: ${workspace.getManifestPath()}`);
 
     const teamLead = new TeamLeadAgent(
       LLMProviderFactory.create(this.config.coder.llmConfig),
       LLMProviderFactory.create(this.config.tester.llmConfig),
       this.config,
-      sessionFolder,
+      workspace,
       this.context,
       this.messageBus,
+      3,
     );
 
-    const finalFiles: { name: string; content: string }[] = [];
-    let hasErrors = false;
+    const sortedFiles = this.sortFilesByDependencies(plan.files);
+
+    const createdFiles: string[] = [];
+    const failedFiles: string[] = [];
     const errorLessons: string[] = [];
 
     for (const file of sortedFiles) {
       console.log(`\n📄 Разработка файла: ${file.name}`);
 
-      const devRes = await teamLead.developFile(file.name, file.description, requirements);
+      const devRes = await teamLead.developFile({
+        file,
+        plan,
+        requirements,
+      });
 
-      if (devRes.success && devRes.content) {
-        finalFiles.push({ name: file.name, content: devRes.content });
+      if (devRes.success) {
+        createdFiles.push(file.name);
       } else {
-        hasErrors = true;
-        errorLessons.push(`Не удалось создать файл ${file.name}: ${devRes.error}`);
+        failedFiles.push(file.name);
+        errorLessons.push(`${file.name}: ${devRes.error}`);
+
         console.error(`⚠️ Не удалось создать файл: ${file.name}`);
         console.error(`   Ошибка: ${devRes.error}`);
       }
     }
 
+    const finalFiles = await this.collectCreatedFiles(workspace, createdFiles);
+
     if (finalFiles.length > 0) {
       await teamLead.integrateFiles(finalFiles);
-
-      const path = await this.fs.saveProjectFiles(finalFiles, sessionFolder);
-
-      if (hasErrors) {
-        await this.saveToMemory(
-          requirements,
-          finalFiles.map((f) => f.name),
-          false,
-          errorLessons,
-        );
-      } else {
-        await this.saveToMemory(
-          requirements,
-          finalFiles.map((f) => f.name),
-          true,
-          [],
-        );
-      }
-
-      console.log(`\n📊 Статистика:`);
-      console.log(`   Создано файлов: ${finalFiles.length}`);
-      console.log(`   Сообщений между агентами: ${this.messageBus.getMessagesFor("").length}`);
-
-      return { success: true, path };
     }
 
-    await this.saveToMemory(requirements, [], false, ["Ни один файл не был успешно создан"]);
-    return { success: false, error: "Проект не собран" };
+    const manifest = await workspace.readManifest();
+
+    const success = failedFiles.length === 0 && createdFiles.length > 0;
+
+    await this.saveToMemory({
+      taskType: plan.taskType,
+      files: createdFiles,
+      success,
+      lessons: errorLessons,
+    });
+
+    console.log(`\n📊 Статистика:`);
+    console.log(`   Создано файлов: ${createdFiles.length}`);
+    console.log(`   Провалено файлов: ${failedFiles.length}`);
+    console.log(`   Сообщений между агентами: ${this.messageBus.getMessagesFor("").length}`);
+
+    if (!success) {
+      return {
+        success: false,
+        path: workspace.getWorkspacePath(),
+        manifestPath: workspace.getManifestPath(),
+        createdFiles,
+        failedFiles,
+        error: `Проект собран частично. Failed: ${failedFiles.join(", ")}`,
+      };
+    }
+
+    return {
+      success: true,
+      path: workspace.getWorkspacePath(),
+      manifestPath: workspace.getManifestPath(),
+      createdFiles,
+      failedFiles,
+    };
   }
 
-  private async saveToMemory(task: string, files: string[], success: boolean, lessons: string[]) {
-    let type = "general";
-    // Простая эвристика для определения типа задачи
-    const lowerTask = task.toLowerCase();
-    if (lowerTask.includes("калькулятор")) type = "calculator";
-    else if (lowerTask.includes("кликер")) type = "clicker";
-    else if (lowerTask.includes("todo") || lowerTask.includes("задач")) type = "todo-list";
-    else if (lowerTask.includes("сайт") || lowerTask.includes("визитк")) type = "website";
-    else if (lowerTask.includes("новост")) type = "news-post";
+  private sortFilesByDependencies(files: ProjectFile[]): ProjectFile[] {
+    const byName = new Map(files.map((file) => [file.name, file]));
+    const result: ProjectFile[] = [];
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
 
+    const visit = (file: ProjectFile): void => {
+      if (visited.has(file.name)) return;
+
+      if (visiting.has(file.name)) {
+        throw new Error(`Циклическая зависимость файлов: ${file.name}`);
+      }
+
+      visiting.add(file.name);
+
+      for (const dep of file.dependsOn ?? []) {
+        const depFile = byName.get(dep);
+        if (depFile) visit(depFile);
+      }
+
+      visiting.delete(file.name);
+      visited.add(file.name);
+      result.push(file);
+    };
+
+    const sortedByPriority = [...files].sort((a, b) => {
+      const pa = a.priority ?? 100;
+      const pb = b.priority ?? 100;
+      return pa - pb;
+    });
+
+    for (const file of sortedByPriority) {
+      visit(file);
+    }
+
+    return result;
+  }
+
+  private async collectCreatedFiles(
+    workspace: WorkspaceTool,
+    createdFiles: string[],
+  ): Promise<{ name: string; content: string }[]> {
+    const result: { name: string; content: string }[] = [];
+
+    for (const fileName of createdFiles) {
+      const content = await workspace.readCode(fileName);
+      result.push({ name: fileName, content });
+    }
+
+    return result;
+  }
+
+  private async saveToMemory(input: {
+    taskType: string;
+    files: string[];
+    success: boolean;
+    lessons: string[];
+  }): Promise<void> {
     await this.memory.save({
       id: Date.now().toString(),
-      taskType: type,
-      success,
-      lessons,
-      bestStructure: files,
+      taskType: input.taskType,
+      success: input.success,
+      lessons: input.lessons,
+      bestStructure: input.files,
       timestamp: Date.now(),
     });
   }

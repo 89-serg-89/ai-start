@@ -1,107 +1,300 @@
 import { BaseAgent } from "../core/agent.js";
-import { AgentResult } from "../types/index.js";
-import { FileSystemTool } from "../tools/file-system.js";
+import type { AgentResult, FileTaskType, FileTestReport, ProjectConstraints } from "../types/index.js";
+import { WorkspaceTool } from "../tools/workspace-tool.js";
 import { SharedContext } from "../core/shared-context.js";
 import { MessageBus } from "../core/message-bus.js";
-import fs from "fs/promises";
-import path from "path";
+import type { LLMProvider } from "../core/llm-provider.js";
 
-export interface TestReport {
-  report: string;
-  reportFile?: string;
-  hasCriticalErrors: boolean;
-  suggestions?: string[];
+export interface TesterInput {
+  fileName: string;
+  code: string;
+  taskType: FileTaskType;
+  fileDescription: string;
+  projectRequirements: string;
+  constraints: ProjectConstraints;
 }
 
+/**
+ * Оставляем export TestReport для обратной совместимости,
+ * но внутри используем строгий FileTestReport.
+ */
+export type TestReport = FileTestReport;
+
 export class TesterAgent extends BaseAgent {
-  private fs: FileSystemTool;
+  private workspace: WorkspaceTool;
 
   constructor(
-    llm: any,
+    llm: LLMProvider,
     systemPrompt: string,
-    fsTool: FileSystemTool,
+    workspace: WorkspaceTool,
     context?: SharedContext,
     messageBus?: MessageBus,
   ) {
     super("TesterAgent", llm, systemPrompt, context, messageBus);
-    this.fs = fsTool;
+    this.workspace = workspace;
   }
 
-  async execute(filepathOrContent: string, fileName?: string): Promise<AgentResult> {
+  async execute(input: TesterInput): Promise<AgentResult<FileTestReport>> {
     try {
-      let code: string;
-      let actualFileName: string;
+      const projectContext = this.context
+        ? this.context.getAllFilesContext()
+        : await this.workspace.getProjectContext();
 
-      // Проверяем, является ли входной параметр путем к файлу
-      // Путь обычно содержит расширение в конце и не содержит переносов строк в начале
-      const isFilePath =
-        filepathOrContent.includes(".") &&
-        !filepathOrContent.includes("\n") &&
-        (filepathOrContent.includes("/") || filepathOrContent.includes("\\"));
+      const staticIssues = this.runStaticChecks(input);
 
-      if (isFilePath) {
-        // Режим 1: Чтение из файла по пути
-        code = await fs.readFile(filepathOrContent, "utf-8");
-        actualFileName = path.basename(filepathOrContent);
-      } else {
-        // Режим 2: Работа с содержимым, переданным напрямую
-        code = filepathOrContent;
-        actualFileName = fileName || "unknown-file";
-      }
+      const prompt = `
+        Ты QA Engineer. Проверь файл проекта.
 
-      const ext = path.extname(actualFileName).toLowerCase();
-      let specificPrompt = "";
+        ФАЙЛ:
+        ${input.fileName}
 
-      if (ext === ".html") {
-        specificPrompt = `Ты HTML Validator.
-          1. Проверь наличие <!DOCTYPE>, <html>, <head>, <body>.
-          2. ❌ КРИТИЧЕСКАЯ ОШИБКА: Если закрывающие теги написаны как <\\tag> вместо </tag>.
-          3. ❌ КРИТИЧЕСКАЯ ОШИБКА: Если в <head> нет <link> на CSS или перед </body> нет <script> на JS.`;
-      } else if (ext === ".css") {
-        specificPrompt = `Ты CSS Linter. Ищи синтаксические ошибки.`;
-      } else if (ext === ".js" || ext === ".ts") {
-        specificPrompt = `Ты JS Expert. 
-          У тебя есть контекст HTML-файла проекта. Используй лучшие практики тестирования
-          1. Если в проекте есть .json файлы, ты НЕ МОЖЕШЬ использовать import/export для них. 
-          2. Ты ОБЯЗАН использовать fetch('./file.json') или встроить данные прямо в JS-массив.
-          3. Проверь, что все ID из document.getElementById существуют в index.html.
-          `;
-      } else {
-        specificPrompt = `Проверь код на синтаксические ошибки.`;
-      }
+        ТИП ФАЙЛА:
+        ${input.taskType}
 
-      const prompt = `${specificPrompt}
+        ОПИСАНИЕ ФАЙЛА:
+        ${input.fileDescription}
 
-        Проанализируй этот код (${actualFileName}):
+        ТРЕБОВАНИЯ ПРОЕКТА:
+        ${input.projectRequirements}
 
+        ОГРАНИЧЕНИЯ:
+        ${JSON.stringify(input.constraints, null, 2)}
+
+        КОНТЕКСТ УЖЕ СОЗДАННЫХ ФАЙЛОВ:
+        ${projectContext}
+
+        ПРОВЕРЯЕМЫЙ КОД:
         \`\`\`
-        ${code}
+        ${input.code}
         \`\`\`
 
-        Ответь в формате:
-        ❌ КРИТИЧЕСКИЕ ОШИБКИ: (перечисли или напиши "нет")
-        ⚠️ ПРЕДУПРЕЖДЕНИЯ: (перечисли или напиши "нет")
-        💡 РЕКОМЕНДАЦИИ: (перечисли или напиши "нет")`;
+        СТАТИЧЕСКИ НАЙДЕННЫЕ ПРОБЛЕМЫ:
+        ${staticIssues.length ? staticIssues.map((x) => `- ${x}`).join("\n") : "нет"}
 
-      const report = await this.llm.chat([{ role: "user", content: prompt }]);
+        ВАЖНО:
+        1. Не вали файл только потому, что он синтаксически похож на код.
+        2. Проверяй связи с другими файлами.
+        3. Для JS проверяй DOM ID, импорты, экспорты, fetch, обработку ошибок.
+        4. Для browser-проекта запрещены Node.js API: fs, path, process, require.
+        5. Если JS обращается к элементу HTML, проверь, что элемент реально есть в контексте.
+        6. Если файл использует данные из JSON, проверь, что JSON-файл есть в плане/контексте.
+        7. Если критических ошибок нет, criticalErrors должен быть пустым массивом.
+        8. Предупреждения и рекомендации не должны блокировать сборку, если код рабочий.
 
-      // Сохраняем отчет
-      const reportFile = this.fs.generateFilename("report", "md");
-      await this.fs.saveReport(reportFile, report);
+        Ответь СТРОГО JSON:
+        {
+          "passed": true,
+          "hasCriticalErrors": false,
+          "criticalErrors": [],
+          "warnings": [],
+          "recommendations": [],
+          "report": "краткий человекочитаемый отчет"
+        }
+        `;
 
-      const hasCriticalErrors =
-        report.includes("❌ КРИТИЧЕСКИЕ ОШИБКИ:") && !report.toLowerCase().includes("критические ошибки: нет");
+      const response = await this.callLLM(prompt);
+      const parsed = this.parseReport(response);
 
-      const testReport: TestReport = {
-        report,
-        reportFile,
-        hasCriticalErrors,
+      const mergedCritical = Array.from(new Set([...staticIssues, ...parsed.criticalErrors]));
+
+      const finalReport: FileTestReport = {
+        passed: mergedCritical.length === 0,
+        hasCriticalErrors: mergedCritical.length > 0,
+        criticalErrors: mergedCritical,
+        warnings: parsed.warnings,
+        recommendations: parsed.recommendations,
+        report: this.buildReadableReport({
+          ...parsed,
+          criticalErrors: mergedCritical,
+          hasCriticalErrors: mergedCritical.length > 0,
+          passed: mergedCritical.length === 0,
+        }),
       };
 
-      return { success: true, data: testReport };
+      const reportFile = await this.workspace.saveReport(
+        `test-${this.safeName(input.fileName)}.md`,
+        finalReport.report,
+      );
+
+      finalReport.reportFile = reportFile;
+
+      return {
+        success: true,
+        data: finalReport,
+      };
     } catch (e) {
       console.error(`[TesterAgent] Ошибка при тестировании:`, e);
-      return { success: false, error: String(e) };
+      return {
+        success: false,
+        error: String(e),
+      };
     }
+  }
+
+  private runStaticChecks(input: TesterInput): string[] {
+    const issues: string[] = [];
+    const code = input.code;
+
+    if (!code.trim()) {
+      issues.push("Файл пустой.");
+    }
+
+    if (input.taskType === "html") {
+      if (!/<!doctype html>/i.test(code)) {
+        issues.push("HTML: отсутствует <!DOCTYPE html>.");
+      }
+
+      if (!/<html[\s>]/i.test(code) || !/<\/html>/i.test(code)) {
+        issues.push("HTML: отсутствует корректная пара <html>...</html>.");
+      }
+
+      if (!/<head[\s>]/i.test(code) || !/<\/head>/i.test(code)) {
+        issues.push("HTML: отсутствует корректная пара <head>...</head>.");
+      }
+
+      if (!/<body[\s>]/i.test(code) || !/<\/body>/i.test(code)) {
+        issues.push("HTML: отсутствует корректная пара <body>...</body>.");
+      }
+    }
+
+    if (input.taskType === "json") {
+      try {
+        JSON.parse(code);
+      } catch (e) {
+        issues.push(`JSON: невалидный JSON: ${String(e)}`);
+      }
+    }
+
+    if (input.taskType === "javascript") {
+      if (/\beval\s*\(/.test(code)) {
+        issues.push("JS: использование eval() запрещено.");
+      }
+
+      if (input.constraints.runtime === "browser") {
+        if (/\brequire\s*\(/.test(code)) {
+          issues.push("Browser JS: require() недоступен в браузере.");
+        }
+
+        if (/\bfrom\s+["']fs["']|\bfrom\s+["']path["']/.test(code)) {
+          issues.push("Browser JS: импорты Node.js модулей fs/path запрещены.");
+        }
+
+        if (/\bprocess\./.test(code)) {
+          issues.push("Browser JS: process недоступен в браузере.");
+        }
+      }
+    }
+
+    if (input.taskType === "typescript") {
+      if (input.constraints.runtime === "browser") {
+        issues.push("Browser-only проект не должен содержать .ts без сборки.");
+      }
+    }
+
+    return issues;
+  }
+
+  private parseReport(response: string): Omit<FileTestReport, "reportFile"> {
+    try {
+      const cleaned = response
+        .replace(/```json/gi, "")
+        .replace(/```/g, "")
+        .trim();
+
+      const start = cleaned.indexOf("{");
+      const end = cleaned.lastIndexOf("}");
+
+      if (start === -1 || end === -1) {
+        throw new Error("Tester did not return JSON");
+      }
+
+      const raw = JSON.parse(cleaned.slice(start, end + 1));
+
+      const criticalErrors = Array.isArray(raw.criticalErrors) ? raw.criticalErrors.map(String) : [];
+
+      const warnings = Array.isArray(raw.warnings) ? raw.warnings.map(String) : [];
+
+      const recommendations = Array.isArray(raw.recommendations) ? raw.recommendations.map(String) : [];
+
+      return {
+        passed: criticalErrors.length === 0,
+        hasCriticalErrors: criticalErrors.length > 0,
+        criticalErrors,
+        warnings,
+        recommendations,
+        report: String(raw.report ?? ""),
+      };
+    } catch {
+      /**
+       * Fallback на старый текстовый формат.
+       * Но теперь мы не считаем строку с заголовком "❌ КРИТИЧЕСКИЕ ОШИБКИ:"
+       * автоматической ошибкой.
+       */
+      const criticalSection = this.extractSection(response, "❌ КРИТИЧЕСКИЕ ОШИБКИ:");
+      const warningSection = this.extractSection(response, "⚠️ ПРЕДУПРЕЖДЕНИЯ:");
+      const recommendationSection = this.extractSection(response, "💡 РЕКОМЕНДАЦИИ:");
+
+      const criticalErrors = this.sectionToItems(criticalSection);
+      const warnings = this.sectionToItems(warningSection);
+      const recommendations = this.sectionToItems(recommendationSection);
+
+      return {
+        passed: criticalErrors.length === 0,
+        hasCriticalErrors: criticalErrors.length > 0,
+        criticalErrors,
+        warnings,
+        recommendations,
+        report: response,
+      };
+    }
+  }
+
+  private extractSection(text: string, title: string): string {
+    const index = text.indexOf(title);
+    if (index === -1) return "";
+
+    const after = text.slice(index + title.length);
+    const nextIndex = after.search(/❌|⚠️|💡/);
+
+    return nextIndex === -1 ? after : after.slice(0, nextIndex);
+  }
+
+  private sectionToItems(section: string): string[] {
+    const trimmed = section.trim();
+
+    if (!trimmed || /^нет\.?$/i.test(trimmed)) {
+      return [];
+    }
+
+    return trimmed
+      .split("\n")
+      .map((line) => line.replace(/^[-*\d.\s]+/, "").trim())
+      .filter(Boolean)
+      .filter((line) => !/^нет\.?$/i.test(line));
+  }
+
+  private buildReadableReport(report: Omit<FileTestReport, "reportFile">): string {
+    return `
+      # Test Report
+
+      ## Status
+      ${report.passed ? "PASSED" : "FAILED"}
+
+      ## Critical Errors
+      ${report.criticalErrors.length ? report.criticalErrors.map((x) => `- ${x}`).join("\n") : "нет"}
+
+      ## Warnings
+      ${report.warnings.length ? report.warnings.map((x) => `- ${x}`).join("\n") : "нет"}
+
+      ## Recommendations
+      ${report.recommendations.length ? report.recommendations.map((x) => `- ${x}`).join("\n") : "нет"}
+
+      ## Raw / Summary
+      ${report.report}
+      `.trim();
+  }
+
+  private safeName(fileName: string): string {
+    return fileName.replace(/[^\w.-]/g, "_");
   }
 }

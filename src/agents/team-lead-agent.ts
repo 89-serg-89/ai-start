@@ -1,227 +1,406 @@
 import { CoderAgent } from "./coder-agent.js";
-import { TesterAgent, TestReport } from "./tester-agent.js";
+import { TesterAgent } from "./tester-agent.js";
 import { LLMProvider } from "../core/llm-provider.js";
-import { FileSystemTool } from "../tools/file-system.js";
+import { WorkspaceTool } from "../tools/workspace-tool.js";
 import { SharedContext } from "../core/shared-context.js";
 import { MessageBus } from "../core/message-bus.js";
-import type { SystemConfig, FileResult } from "../types";
+import type {
+  DevelopFileInput,
+  FileResult,
+  FileTestReport,
+  ProjectFile,
+  ProjectPlan,
+  SystemConfig,
+} from "../types/index.js";
 
 export class TeamLeadAgent {
   private coder: CoderAgent;
   private tester: TesterAgent;
-  private fs: FileSystemTool;
+  private workspace: WorkspaceTool;
   private context: SharedContext;
   private messageBus: MessageBus;
-  private maxRetries: number = 3;
+  private maxRetries: number;
 
   constructor(
     coderLLM: LLMProvider,
     testerLLM: LLMProvider,
     systemConfig: SystemConfig,
-    sessionFolder: string,
+    workspace: WorkspaceTool,
     context: SharedContext,
     messageBus: MessageBus,
+    maxRetries = 3,
   ) {
-    this.fs = new FileSystemTool(sessionFolder);
+    this.workspace = workspace;
     this.context = context;
     this.messageBus = messageBus;
+    this.maxRetries = maxRetries;
 
-    this.coder = new CoderAgent(coderLLM, systemConfig.coder.systemPrompt, this.fs, context, messageBus);
+    this.coder = new CoderAgent(coderLLM, systemConfig.coder.systemPrompt, this.workspace, context, messageBus);
 
-    this.tester = new TesterAgent(testerLLM, systemConfig.tester.systemPrompt, this.fs, context, messageBus);
+    this.tester = new TesterAgent(testerLLM, systemConfig.tester.systemPrompt, this.workspace, context, messageBus);
   }
 
   /**
-   * Разработать файл с циклом обратной связи Coder ↔ Tester
+   * Новый основной метод.
+   * Принимает не разрозненные строки, а полноценную задачу из Architect plan.
    */
-  async developFile(fileName: string, fileDesc: string, projectRequirements: string): Promise<FileResult> {
-    console.log(`👷‍♂️ TeamLead: Начинаю разработку ${fileName}...`);
+  async developFile(input: DevelopFileInput): Promise<FileResult> {
+    const { file, plan, requirements } = input;
 
-    let code = "";
-    let attempts = 0;
+    console.log(`👷‍♂️ TeamLead: разработка ${file.name} [${file.taskType}]`);
 
-    while (attempts < this.maxRetries) {
-      attempts++;
-      console.log(`  🔄 Попытка ${attempts}/${this.maxRetries}`);
+    await this.workspace.markFileStatus(file.name, "in_progress");
 
-      // 1. Генерируем код через CoderAgent
-      const task = `Создай файл '${fileName}'. 
-        Описание: ${fileDesc}
-        Требования проекта: ${projectRequirements}`;
+    let lastCode = "";
+    let lastTestReport: FileTestReport | undefined;
+    let lastError = "";
 
-      const coderResult = await this.coder.execute(task);
+    for (let attempt = 1; attempt <= this.maxRetries; attempt++) {
+      console.log(`  🔄 Попытка ${attempt}/${this.maxRetries}`);
+
+      await this.workspace.updateFile(file.name, {
+        attempts: attempt,
+        status: "in_progress",
+      });
+
+      const prompt =
+        attempt === 1
+          ? this.buildInitialPrompt({ file, plan, requirements })
+          : this.buildFixPrompt({
+              file,
+              plan,
+              requirements,
+              previousCode: lastCode,
+              testReport: lastTestReport,
+              error: lastError,
+            });
+
+      const coderResult = await this.coder.execute(prompt);
 
       if (!coderResult.success) {
-        console.error(`  ❌ CoderAgent ошибка: ${coderResult.error}`);
-        return { success: false, error: coderResult.error };
+        lastError = coderResult.error;
+
+        console.error(`  ❌ CoderAgent ошибка: ${lastError}`);
+
+        await this.workspace.saveReport(
+          `develop-${this.safeName(file.name)}-attempt-${attempt}-coder-error.md`,
+          lastError,
+        );
+
+        continue;
       }
 
-      code = coderResult.data.code;
+      lastCode = coderResult.data.code;
 
-      // 2. Тестируем код через TesterAgent
-      console.log(`  🔍 Тестирование ${fileName}...`);
-      const testResult = await this.tester.execute(code, fileName);
+      console.log(`  🔍 Тестирование ${file.name}...`);
+
+      const testResult = await this.tester.execute({
+        fileName: file.name,
+        code: lastCode,
+        taskType: file.taskType,
+        fileDescription: file.description,
+        projectRequirements: requirements,
+        constraints: plan.constraints,
+      });
 
       if (!testResult.success) {
-        console.error(`  ❌ TesterAgent ошибка: ${testResult.error}`);
-        continue; // Пробуем еще раз
+        lastError = testResult.error;
+
+        console.error(`  ❌ TesterAgent ошибка: ${lastError}`);
+
+        await this.workspace.saveReport(
+          `develop-${this.safeName(file.name)}-attempt-${attempt}-tester-error.md`,
+          lastError,
+        );
+
+        continue;
       }
 
-      const testReport: TestReport = testResult.data;
+      lastTestReport = testResult.data;
 
-      // 3. Если критических ошибок нет - успех
-      if (!testReport.hasCriticalErrors) {
-        console.log(`  ✅ ${fileName} прошел тестирование!`);
+      await this.workspace.saveReport(
+        `develop-${this.safeName(file.name)}-attempt-${attempt}.md`,
+        lastTestReport.report,
+      );
 
-        // Сохраняем в общий контекст
-        this.context.addFile(fileName, code);
+      await this.workspace.updateFile(file.name, {
+        lastReportFile: lastTestReport.reportFile,
+      });
 
-        // Сохраняем на диск
-        await this.fs.saveCode(fileName, code);
+      if (!lastTestReport.hasCriticalErrors) {
+        const savedPath = await this.workspace.saveCode(file.name, lastCode);
 
-        return { success: true, content: code };
+        this.context.addFile(file.name, lastCode);
+
+        await this.workspace.markFileStatus(file.name, "created", {
+          attempts: attempt,
+          error: undefined,
+        });
+
+        this.messageBus.send("TeamLeadAgent", "ProjectManager", "response", {
+          type: "file_created",
+          fileName: file.name,
+          path: savedPath,
+        });
+
+        console.log(`  ✅ ${file.name} принят и сохранен`);
+
+        return {
+          success: true,
+          fileName: file.name,
+          path: savedPath,
+          content: lastCode,
+          attempts: attempt,
+          testReport: lastTestReport,
+        };
       }
 
-      // 4. Есть критические ошибки - передаем отчет обратно кодеру
-      console.log(`  ⚠️ Найдены критические ошибки. Исправляем...`);
-      console.log(`  📝 Отчет тестера:\n${testReport.report.substring(0, 200)}...`);
+      lastError = lastTestReport.criticalErrors.join("; ");
 
-      const fixPrompt = `
-        ИСПРАВЬ КОД ДЛЯ ФАЙЛА: ${fileName}
-
-        ИСХОДНАЯ ЗАДАЧА: ${fileDesc}
-
-        ОТЧЕТ ТЕСТИРОВЩИКА:
-        ${testReport.report}
-
-        ТРЕБОВАНИЯ:
-        1. Исправь ВСЕ критические ошибки (❌)
-        2. Учти рекомендации (💡), если они важны
-        3. Сохрани совместимость с другими файлами проекта
-        4. Верни ТОЛЬКО исправленный код
-
-        Текущий код:
-        \`\`\`
-        ${code}
-        \`\`\``;
-
-      const fixResult = await this.coder.execute(fixPrompt);
-
-      if (fixResult.success) {
-        code = fixResult.data.code;
-      } else {
-        console.error(`  ❌ Не удалось исправить код: ${fixResult.error}`);
+      console.log(`  ⚠️ Найдены критические ошибки:`);
+      for (const issue of lastTestReport.criticalErrors) {
+        console.log(`     - ${issue}`);
       }
     }
 
-    // Превышено количество попыток
-    console.error(`  ❌ Превышено количество попыток для ${fileName}`);
+    /**
+     * Важно: даже проваленный файл сохраняем как черновик,
+     * но в manifest помечаем failed.
+     */
+    if (lastCode) {
+      const savedPath = await this.workspace.saveCode(file.name, lastCode);
+
+      await this.workspace.markFileStatus(file.name, "failed", {
+        attempts: this.maxRetries,
+        error: lastError || "Не удалось пройти тестирование",
+        lastReportFile: lastTestReport?.reportFile,
+      });
+
+      return {
+        success: false,
+        fileName: file.name,
+        path: savedPath,
+        content: lastCode,
+        attempts: this.maxRetries,
+        testReport: lastTestReport,
+        error: `Не удалось создать ${file.name} после ${this.maxRetries} попыток. Последняя версия сохранена как failed.`,
+      };
+    }
+
+    await this.workspace.markFileStatus(file.name, "failed", {
+      attempts: this.maxRetries,
+      error: lastError || "Coder не вернул код",
+    });
+
     return {
       success: false,
-      error: `Не удалось создать ${fileName} после ${this.maxRetries} попыток. Последняя версия сохранена.`,
+      fileName: file.name,
+      attempts: this.maxRetries,
+      error: `Не удалось создать ${file.name}: ${lastError || "Coder не вернул код"}`,
     };
   }
 
   /**
-   * Интеграция всех файлов (проверка связей между ними)
+   * Интеграция теперь не переписывает всё подряд через LLM.
+   * Сначала делаем дешевые детерминированные проверки.
    */
   async integrateFiles(files: { name: string; content: string }[]): Promise<void> {
-    console.log(`\n🔗 TeamLead: Начинаю фазу интеграции...`);
+    console.log(`\n🔗 TeamLead: фаза интеграции...`);
 
-    const cssFiles = files.filter((f) => f.name.endsWith(".css")).map((f) => f.name);
     const htmlFile = files.find((f) => f.name === "index.html");
+
     if (!htmlFile) {
-      console.log("  ℹ️ Нет index.html, пропускаю интеграцию");
+      console.log("  ℹ️ Нет index.html, пропускаю browser-интеграцию");
       return;
     }
 
-    if (htmlFile && cssFiles.length > 0) {
-      // Проверяем, есть ли реальное имя файла CSS внутри HTML
-      const isLinked = cssFiles.some((cssName) => htmlFile.content.includes(`href="${cssName}"`));
+    let html = htmlFile.content;
 
-      if (!isLinked) {
-        console.warn(`⚠️ [TeamLead] Внимание! Файл ${cssFiles[0]} не подключен в HTML корректно. Исправляю...`);
-        // Здесь можно автоматически заменить href на правильное имя
-        htmlFile.content = htmlFile.content.replace(/href="[^"]*\.css"/, `href="${cssFiles[0]}"`);
+    const cssFiles = files.filter((f) => f.name.endsWith(".css")).map((f) => f.name);
+
+    const jsFiles = files.filter((f) => f.name.endsWith(".js")).map((f) => f.name);
+
+    for (const cssFile of cssFiles) {
+      if (!html.includes(cssFile)) {
+        const link = `<link rel="stylesheet" href="${cssFile}">`;
+
+        if (html.includes("</head>")) {
+          html = html.replace("</head>", `  ${link}\n</head>`);
+        } else {
+          html += `\n${link}`;
+        }
+
+        console.log(`  🔧 Подключил CSS: ${cssFile}`);
       }
     }
 
-    // Проверяем связи HTML с CSS и JS
-    const integrationTask = `
-      ПРОВЕРЬ И ИСПРАВЬ СВЯЗИ МЕЖДУ ФАЙЛАМИ В ПРОЕКТЕ.
+    for (const jsFile of jsFiles) {
+      if (!html.includes(jsFile)) {
+        const usesModules = this.looksLikeEsmProject(files);
+        const script = usesModules
+          ? `<script type="module" src="${jsFile}"></script>`
+          : `<script src="${jsFile}"></script>`;
 
-      ФАЙЛЫ ПРОЕКТА:
-      ${files.map((f) => `--- ${f.name} ---\n${f.content}`).join("\n\n")}
+        if (html.includes("</body>")) {
+          html = html.replace("</body>", `  ${script}\n</body>`);
+        } else {
+          html += `\n${script}`;
+        }
 
-      ЗАДАЧИ:
-      1. Проверь, что в index.html есть <link rel="stylesheet" href="styles.css"> в <head>
-      2. Проверь, что в index.html есть <script src="script.js"></script> перед </body>
-      3. Проверь, что все ID и классы из script.js существуют в HTML
-      4. Проверь, что все селекторы из styles.css используются в HTML
-
-      Если найдешь несоответствия - ИСПРАВЬ index.html.
-
-      Верни ТОЛЬКО обновленный код index.html.`;
-
-    const result = await this.coder.execute(integrationTask);
-
-    if (result.success) {
-      const updatedHtml = result.data.code;
-      const index = files.findIndex((f) => f.name === "index.html");
-
-      if (index !== -1) {
-        files[index].content = updatedHtml;
-        this.context.addFile("index.html", updatedHtml);
-        await this.fs.saveCode("index.html", updatedHtml);
-        console.log(`  ✅ Файлы успешно интегрированы`);
+        console.log(`  🔧 Подключил JS: ${jsFile}`);
       }
-    } else {
-      console.error(`  ❌ Ошибка интеграции: ${result.error}`);
+    }
+
+    if (html !== htmlFile.content) {
+      htmlFile.content = html;
+      this.context.addFile(htmlFile.name, html);
+      await this.workspace.saveCode(htmlFile.name, html);
+    }
+
+    console.log(`  ✅ Интеграция завершена`);
+  }
+
+  private buildInitialPrompt(input: { file: ProjectFile; plan: ProjectPlan; requirements: string }): string {
+    const { file, plan, requirements } = input;
+
+    return `
+      Создай файл: ${file.name}
+
+      ТИП ФАЙЛА:
+      ${file.taskType}
+
+      ОПИСАНИЕ ФАЙЛА:
+      ${file.description}
+
+      ТИП ПРОЕКТА:
+      ${plan.taskType}
+
+      ОБЩЕЕ ТЗ:
+      ${requirements}
+
+      SUMMARY ПРОЕКТА:
+      ${plan.summary ?? ""}
+
+      ОГРАНИЧЕНИЯ ПРОЕКТА:
+      ${JSON.stringify(plan.constraints, null, 2)}
+
+      ЗАВИСИМОСТИ ФАЙЛА:
+      ${file.dependsOn?.length ? file.dependsOn.join(", ") : "нет"}
+
+      СПЕЦИФИЧЕСКИЕ ПРАВИЛА:
+      ${this.rulesForFile(file, plan)}
+
+      Верни полный код файла ${file.name}.
+      `;
+  }
+
+  private buildFixPrompt(input: {
+    file: ProjectFile;
+    plan: ProjectPlan;
+    requirements: string;
+    previousCode: string;
+    testReport?: FileTestReport;
+    error: string;
+  }): string {
+    const { file, plan, requirements, previousCode, testReport, error } = input;
+
+    return `
+      Исправь файл: ${file.name}
+
+      ТИП ФАЙЛА:
+      ${file.taskType}
+
+      ОПИСАНИЕ:
+      ${file.description}
+
+      ОБЩЕЕ ТЗ:
+      ${requirements}
+
+      ОГРАНИЧЕНИЯ:
+      ${JSON.stringify(plan.constraints, null, 2)}
+
+      ТЕКУЩИЙ КОД:
+      \`\`\`
+      ${previousCode}
+      \`\`\`
+
+      ОТЧЕТ ТЕСТИРОВЩИКА:
+      ${testReport?.report ?? error}
+
+      КРИТИЧЕСКИЕ ОШИБКИ, КОТОРЫЕ НУЖНО ИСПРАВИТЬ:
+      ${testReport?.criticalErrors?.length ? testReport.criticalErrors.map((x) => `- ${x}`).join("\n") : error}
+
+      ТРЕБОВАНИЯ К ИСПРАВЛЕНИЮ:
+      1. Исправь все критические ошибки.
+      2. Сохрани совместимость с уже созданными файлами.
+      3. Не меняй имя файла.
+      4. Не удаляй нужную функциональность.
+      5. Верни полный обновленный код файла.
+      `;
+  }
+
+  private rulesForFile(file: ProjectFile, plan: ProjectPlan): string {
+    const common = `
+      - Не используй заглушки вместо реализации.
+      - Не создавай ссылки на несуществующие файлы.
+      - Учитывай ограничения runtime/moduleSystem.
+      `;
+
+    switch (file.taskType) {
+      case "html":
+        return `
+          ${common}
+          - Пиши полный HTML-документ.
+          - Все теги должны быть корректно закрыты.
+          - Подключи CSS/JS файлы из плана, если они нужны.
+          - Если JS использует import/export, подключай через <script type="module">.
+          `;
+
+      case "css":
+        return `
+          ${common}
+          - Используй классы и ID, которые есть или будут в index.html.
+          - Делай адаптивную верстку.
+          - Не добавляй стили для несуществующих элементов без необходимости.
+          `;
+
+      case "javascript":
+        return `
+          ${common}
+          - Для browser runtime не используй Node.js API.
+          - Проверяй существование DOM-элементов.
+          - Для fetch добавь обработку ошибок и loading/empty/error состояния, если это UI.
+          - Если используешь import/export, убедись, что это совместимо с moduleSystem проекта.
+          `;
+
+      case "json":
+        return `
+          ${common}
+          - Верни валидный JSON.
+          - Без комментариев.
+          - Без trailing commas.
+          `;
+
+      case "markdown":
+        return `
+          ${common}
+          - README должен соответствовать реальному проекту.
+          - Не пиши npm install, если проект browser-only и не имеет package.json.
+          `;
+
+      default:
+        return common;
     }
   }
 
-  /**
-   * Разрабатывает файл, передавая ему весь уже созданный код как контекст
-   */
-  async developFileWithContext(fileName: string, fileDesc: string): Promise<FileResult> {
-    console.log(`👷‍♂️ TeamLead: Генерирую ${fileName} с учетом контекста...`);
+  private looksLikeEsmProject(files: { name: string; content: string }[]): boolean {
+    return files.some((file) => {
+      if (!file.name.endsWith(".js")) return false;
+      return /\bimport\s.+from\s+["']/.test(file.content) || /\bexport\s+/.test(file.content);
+    });
+  }
 
-    // 1. Собираем контекст из уже готовых файлов
-    const context = this.context.getAllFilesContext();
-
-    // 2. Формируем задачу для Coder'а
-    const task = `
-      ЗАДАЧА: Создай файл '${fileName}'.
-      ОПИСАНИЕ: ${fileDesc}
-
-      СУЩЕСТВУЮЩИЙ КОД ПРОЕКТА (ОПИРАЙСЯ НА НЕГО):
-      ${context}
-
-      СТРОГИЕ ПРАВИЛА:
-      1. Используй ТОЛЬКО те ID и классы, которые уже есть в HTML/CSS выше.
-      2. Если ты пишешь CSS, используй классы из HTML.
-      3. Если ты пишешь JS, используй ID из HTML и классы из CSS.
-      4. Не выдумывай новые имена файлов.
-      `;
-
-    // 3. Вызываем Coder'а
-    const coderResult = await this.coder.execute(task);
-
-    if (!coderResult.success) return { success: false, error: coderResult.error };
-
-    const code = coderResult.data.code;
-
-    // 4. Сразу сохраняем в общий контекст, чтобы следующий файл его увидел
-    this.context.addFile(fileName, code);
-
-    // 5. Тестируем (Tester тоже видит контекст!)
-    const testResult = await this.tester.execute(code, fileName);
-
-    if (testResult.success && !testResult.data.hasCriticalErrors) {
-      return { success: true, content: code };
-    } else {
-      // Если есть ошибки, можно добавить цикл исправлений, как было раньше
-      return { success: false, error: testResult.error || "Критические ошибки стиля/логики" };
-    }
+  private safeName(fileName: string): string {
+    return fileName.replace(/[^\w.-]/g, "_");
   }
 }

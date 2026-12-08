@@ -1,6 +1,7 @@
-node_modules
-dist
-generated-code
-.vscode/*
-
+workspace/
+generated-code/
+.agent/
+memory.json
 .env
+node_modules/
+dist/
