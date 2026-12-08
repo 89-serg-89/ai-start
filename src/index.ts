@@ -6,7 +6,7 @@ async function main() {
   const manager = new ProjectManager(config, false);
 
   const requirements =
-    "Создай приложение 'Генератор цитат'. Должна быть кнопка 'Новая цитата', которая меняет текст на странице. Сделай темную тему (как в калькуляторе) и добавь счетчик просмотренных цитат (как в кликере).";
+    "Сделай приложение 'новостей', которое получает данные через бесплатный API 'https://jsonplaceholder.typicode.com/posts' и отображает в современном виде";
 
   console.log("🚀 Запуск AI-агентов...\n");
   const startTime = Date.now();

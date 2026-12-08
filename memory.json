@@ -24,5 +24,17 @@
       "README.md"
     ],
     "timestamp": 1796634423080
+  },
+  {
+    "id": "1796634730724",
+    "taskType": "general",
+    "success": false,
+    "lessons": [],
+    "bestStructure": [
+      "index.html",
+      "style.css",
+      "README.md"
+    ],
+    "timestamp": 1796714449718
   }
 ]
