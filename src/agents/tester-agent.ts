@@ -233,6 +233,13 @@ export class TesterAgent extends BaseAgent {
           issues.push("Browser JS: process недоступен в браузере.");
         }
       }
+
+      const badImportRegex = /import\s+.*?\s+from\s+['"]\..*?\.(css|html|txt)['"]/g;
+      if (badImportRegex.test(code)) {
+        issues.push(
+          "JS: Попытка импортировать не-JS файл (CSS/HTML) как модуль. Это вызовет ошибку MIME type в браузере.",
+        );
+      }
     }
 
     if (input.taskType === "typescript") {
