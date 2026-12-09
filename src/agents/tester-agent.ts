@@ -1,6 +1,9 @@
+import fs from "fs/promises";
+import path from "path";
 import { BaseAgent } from "../core/agent.js";
 import type { AgentResult, FileTaskType, FileTestReport, ProjectConstraints } from "../types/index.js";
 import { WorkspaceTool } from "../tools/workspace-tool.js";
+import { CommandTool } from "../tools/command-tool.js";
 import { SharedContext } from "../core/shared-context.js";
 import { MessageBus } from "../core/message-bus.js";
 import type { LLMProvider } from "../core/llm-provider.js";
@@ -22,16 +25,19 @@ export type TestReport = FileTestReport;
 
 export class TesterAgent extends BaseAgent {
   private workspace: WorkspaceTool;
+  private cmd: CommandTool;
 
   constructor(
     llm: LLMProvider,
     systemPrompt: string,
     workspace: WorkspaceTool,
+    cmdTool: CommandTool,
     context?: SharedContext,
     messageBus?: MessageBus,
   ) {
     super("TesterAgent", llm, systemPrompt, context, messageBus);
     this.workspace = workspace;
+    this.cmd = cmdTool;
   }
 
   async execute(input: TesterInput): Promise<AgentResult<FileTestReport>> {
@@ -41,6 +47,50 @@ export class TesterAgent extends BaseAgent {
         : await this.workspace.getProjectContext();
 
       const staticIssues = this.runStaticChecks(input);
+
+      if (input.taskType === "javascript") {
+        try {
+          // Используем tmpDir напрямую через fs, минуя saveCode() с его защитой от .agent
+          const tmpFileName = `syntax-check-${Date.now()}.js`;
+          const tmpPath = path.join(this.workspace.getWorkspacePath(), ".agent", "tmp", tmpFileName);
+
+          await fs.mkdir(path.dirname(tmpPath), { recursive: true });
+          await fs.writeFile(tmpPath, input.code, "utf-8");
+
+          const syntaxResult = await this.cmd.checkJsSyntax(tmpPath);
+
+          // Убираем временный файл после проверки
+          try {
+            await fs.unlink(tmpPath);
+          } catch {}
+
+          if (!syntaxResult.success) {
+            const criticalErrors = [
+              ...staticIssues,
+              `Синтаксическая ошибка JS (node --check, exit ${syntaxResult.exitCode}): ${syntaxResult.stderr}`,
+            ];
+
+            const report: FileTestReport = {
+              passed: false,
+              hasCriticalErrors: true,
+              criticalErrors,
+              warnings: [],
+              recommendations: [],
+              report: `Syntax check failed:\n${syntaxResult.stderr}`,
+            };
+
+            report.reportFile = await this.workspace.saveReport(
+              `test-${this.safeName(input.fileName)}-${Date.now()}.md`,
+              this.buildReadableReport(report),
+            );
+
+            return { success: true, data: report };
+          }
+        } catch (e) {
+          // Если не удалось проверить — добавляем warning, но не блокируем
+          staticIssues.push(`Не удалось выполнить node --check: ${String(e)}`);
+        }
+      }
 
       const prompt = `
         Ты QA Engineer. Проверь файл проекта.

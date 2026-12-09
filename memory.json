@@ -4,7 +4,11 @@
     "taskType": "clicker",
     "success": true,
     "lessons": [],
-    "bestStructure": ["index.html", "style.css", "script.js"],
+    "bestStructure": [
+      "index.html",
+      "style.css",
+      "script.js"
+    ],
     "timestamp": 1796632039617
   },
   {
@@ -12,7 +16,13 @@
     "taskType": "calculator",
     "success": true,
     "lessons": [],
-    "bestStructure": ["index.html", "styles.css", "script.js", "quotes.json", "README.md"],
+    "bestStructure": [
+      "index.html",
+      "styles.css",
+      "script.js",
+      "quotes.json",
+      "README.md"
+    ],
     "timestamp": 1796634423080
   },
   {
@@ -20,7 +30,11 @@
     "taskType": "general",
     "success": false,
     "lessons": [],
-    "bestStructure": ["index.html", "style.css", "README.md"],
+    "bestStructure": [
+      "index.html",
+      "style.css",
+      "README.md"
+    ],
     "timestamp": 1796714449718
   },
   {
@@ -28,7 +42,11 @@
     "taskType": "news-post",
     "success": true,
     "lessons": [],
-    "bestStructure": ["index.html", "styles.css", "app.js"],
+    "bestStructure": [
+      "index.html",
+      "styles.css",
+      "app.js"
+    ],
     "timestamp": 1796715378145
   },
   {
@@ -38,7 +56,33 @@
     "lessons": [
       "ES-модули не работают через file:// — для type=module нужен HTTP-сервер; не использовать module для single-file plain JS"
     ],
-    "bestStructure": ["index.html", "styles.css", "script.js"],
-    "timestamp": 1796744391903
+    "bestStructure": [
+      "index.html",
+      "styles.css",
+      "script.js"
+    ],
+    "timestamp": 1796744929590
+  },
+  {
+    "id": "1796800917023",
+    "taskType": "game",
+    "success": true,
+    "lessons": [
+      "game.module.js (попытка 1): Не удалось выполнить node --check: Error: Нельзя писать служебный файл как проектный: .agent/tmp/syntax-check-1796800858609.js",
+      "game.module.js (попытка 2): Не удалось выполнить node --check: Error: Нельзя писать служебный файл как проектный: .agent/tmp/syntax-check-1796800864719.js",
+      "game.module.js (попытка 3): Не удалось выполнить node --check: Error: Нельзя писать служебный файл как проектный: .agent/tmp/syntax-check-1796800873740.js",
+      "game.module.js: Не удалось создать game.module.js после 3 попыток. Последняя версия сохранена как failed.",
+      "script.js (попытка 1): Не удалось выполнить node --check: Error: Нельзя писать служебный файл как проектный: .agent/tmp/syntax-check-1796800902229.js",
+      "script.js (попытка 2): Не удалось выполнить node --check: Error: Нельзя писать служебный файл как проектный: .agent/tmp/syntax-check-1796800909164.js",
+      "script.js (попытка 3): Не удалось выполнить node --check: Error: Нельзя писать служебный файл как проектный: .agent/tmp/syntax-check-1796800915057.js",
+      "script.js: Не удалось создать script.js после 3 попыток. Последняя версия сохранена как failed.",
+      "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): D:\\works\\ai\\ai-coding-agents\\workspace\\snake-game\\.agent\\tmp\\syntax-check-1796801692045.js:63\r\nfunction drawSnake() {\r\n^\r\n\r\nSyntaxError: Identifier 'drawSnake' has already been declared\r\n    at checkSy"
+    ],
+    "bestStructure": [
+      "index.html",
+      "styles.css",
+      "script.js"
+    ],
+    "timestamp": 1796801699404
   }
 ]

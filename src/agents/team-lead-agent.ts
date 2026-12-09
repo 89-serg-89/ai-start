@@ -2,6 +2,7 @@ import { CoderAgent } from "./coder-agent.js";
 import { TesterAgent } from "./tester-agent.js";
 import { LLMProvider } from "../core/llm-provider.js";
 import { WorkspaceTool } from "../tools/workspace-tool.js";
+import { CommandTool } from "../tools/command-tool.js";
 import { SharedContext } from "../core/shared-context.js";
 import { MessageBus } from "../core/message-bus.js";
 import type {
@@ -17,6 +18,7 @@ export class TeamLeadAgent {
   private coder: CoderAgent;
   private tester: TesterAgent;
   private workspace: WorkspaceTool;
+  private cmd: CommandTool;
   private context: SharedContext;
   private messageBus: MessageBus;
   private maxRetries: number;
@@ -26,18 +28,27 @@ export class TeamLeadAgent {
     testerLLM: LLMProvider,
     systemConfig: SystemConfig,
     workspace: WorkspaceTool,
+    cmd: CommandTool,
     context: SharedContext,
     messageBus: MessageBus,
     maxRetries = 3,
   ) {
     this.workspace = workspace;
+    this.cmd = cmd;
     this.context = context;
     this.messageBus = messageBus;
     this.maxRetries = maxRetries;
 
     this.coder = new CoderAgent(coderLLM, systemConfig.coder.systemPrompt, this.workspace, context, messageBus);
 
-    this.tester = new TesterAgent(testerLLM, systemConfig.tester.systemPrompt, this.workspace, context, messageBus);
+    this.tester = new TesterAgent(
+      testerLLM,
+      systemConfig.tester.systemPrompt,
+      this.workspace,
+      this.cmd,
+      context,
+      messageBus,
+    );
   }
 
   /**

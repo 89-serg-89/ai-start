@@ -27,6 +27,7 @@ const PROJECT_TASK_TYPES = [
   "api-client",
   "node-cli",
   "library",
+  "game",
   "general",
 ] as const;
 

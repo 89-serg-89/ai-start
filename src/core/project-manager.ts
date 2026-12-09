@@ -1,6 +1,8 @@
+import path from "path";
 import { ArchitectAgent } from "../agents/architect-agent.js";
 import { TeamLeadAgent } from "../agents/team-lead-agent.js";
 import { WorkspaceTool } from "../tools/workspace-tool.js";
+import { CommandTool } from "../tools/command-tool.js";
 import type { ProjectFile, ProjectPlan, ProjectResult, SystemConfig } from "../types/index.js";
 import { LLMProviderFactory } from "./llm-provider.js";
 import { SharedContext } from "./shared-context.js";
@@ -60,6 +62,11 @@ export class ProjectManager {
     const workspace = new WorkspaceTool("./workspace", plan.projectName);
     await workspace.initManifest(plan, requirements, "fresh");
 
+    const cmd = new CommandTool(
+      workspace.getWorkspacePath(),
+      path.join(workspace.getWorkspacePath(), ".agent", "logs"),
+    );
+
     console.log(`📐 Architect: ТЗ готов.`);
     console.log(`📁 Рабочая папка: ${workspace.getWorkspacePath()}`);
     console.log(`🧾 Manifest: ${workspace.getManifestPath()}`);
@@ -69,6 +76,7 @@ export class ProjectManager {
       LLMProviderFactory.create(this.config.tester.llmConfig),
       this.config,
       workspace,
+      cmd,
       this.context,
       this.messageBus,
       3,
