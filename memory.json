@@ -81,9 +81,10 @@
     "bestStructure": [
       "index.html",
       "script.js",
-      "game.module.js",
+      "ui-manager.js",
+      "game-engine.js",
       "styles.css"
     ],
-    "timestamp": 1796824126355
+    "timestamp": 1796825333897
   }
 ]
