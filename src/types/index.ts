@@ -216,4 +216,5 @@ export interface SystemConfig {
   architect: AgentConfig;
   coder: AgentConfig;
   tester: AgentConfig;
+  integrationTester?: AgentConfig;
 }

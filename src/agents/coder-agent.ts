@@ -42,6 +42,7 @@ export class CoderAgent extends BaseAgent {
         8. Не обращайся к DOM-элементам без проверки, если элемент может отсутствовать.
         9. Если проект browser-only, не используй Node.js API: fs, path, process, require.
         10. Если используются import/export в browser JS, учитывай, что HTML должен подключать script type="module".
+        11. Никогда не повторяй одну и ту же логическую конструкцию более 2 раз подряд. Если условие становится слишком сложным, вынеси его в отдельную функцию.
         `;
 
       const response = await this.callLLM(fullPrompt);

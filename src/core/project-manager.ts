@@ -1,8 +1,10 @@
 import path from "path";
 import { ArchitectAgent } from "../agents/architect-agent.js";
 import { TeamLeadAgent } from "../agents/team-lead-agent.js";
+import { IntegrationTesterAgent } from "../agents/integration-tester-agent.js";
 import { WorkspaceTool } from "../tools/workspace-tool.js";
 import { CommandTool } from "../tools/command-tool.js";
+import { BrowserTestTool } from "../tools/browser-test-tool.js";
 import type { ProjectFile, ProjectPlan, ProjectResult, SystemConfig } from "../types/index.js";
 import { LLMProviderFactory } from "./llm-provider.js";
 import { SharedContext } from "./shared-context.js";
@@ -109,6 +111,43 @@ export class ProjectManager {
 
     if (finalFiles.length > 0) {
       await teamLead.integrateFiles(finalFiles);
+    }
+
+    console.log("\n🧪 ProjectManager: запуск интеграционного тестирования...");
+
+    const logsDir = path.join(workspace.getWorkspacePath(), ".agent", "logs");
+    const browserTest = new BrowserTestTool(workspace.getWorkspacePath(), logsDir);
+
+    const integrationTester = new IntegrationTesterAgent(
+      LLMProviderFactory.create(this.config.tester.llmConfig),
+      this.config.tester.systemPrompt, // Можно создать отдельный промпт для integration tester
+      workspace,
+      browserTest,
+      this.context,
+      this.messageBus,
+    );
+
+    const smokeResult = await integrationTester.execute({
+      projectName: plan.projectName,
+      requirements,
+    });
+
+    if (smokeResult.success && smokeResult.data) {
+      if (smokeResult.data.passed) {
+        console.log("✅ Smoke test пройден успешно!");
+      } else {
+        console.warn("⚠️ Smoke test не прошёл, но проект сохранён");
+        console.warn(`   Ошибок: ${smokeResult.data.totalErrors}`);
+        console.warn(`   Отчёт: ${smokeResult.data.summary}`);
+
+        // Добавляем информацию о smoke test в lessons для будущих прогонов
+        if (smokeResult.data.criticalErrors.length > 0) {
+          const lesson = `Smoke test errors in ${plan.projectName}: ${smokeResult.data.criticalErrors.slice(0, 3).join("; ")}`;
+          this.context.setMetadata("lessons", lesson);
+        }
+      }
+    } else {
+      console.error("❌ Ошибка при выполнении smoke test:", smokeResult.error);
     }
 
     const manifest = await workspace.readManifest();

@@ -34,7 +34,7 @@ export function getSystemConfig(): SystemConfig {
     },
     coder: {
       name: "CoderAgent",
-      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.3, 2500),
+      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.2, 2500),
       systemPrompt: `Ты Senior Developer.
 
         ПРАВИЛА:
@@ -50,6 +50,29 @@ export function getSystemConfig(): SystemConfig {
       name: "TesterAgent",
       llmConfig: createPolzaConfig(process.env.TESTER_MODEL || "openai/gpt-4o-mini", 0.3, 1500),
       systemPrompt: `Ты QA Engineer. Ищи ❌ КРИТИЧЕСКИЕ ошибки. Если код рабочий, но есть советы, пиши их в 💡 РЕКОМЕНДАЦИИ.`,
+    },
+    integrationTester: {
+      name: "IntegrationTesterAgent",
+      llmConfig: createPolzaConfig(process.env.TESTER_MODEL || "openai/gpt-4o-mini", 0.3, 1500),
+      systemPrompt:
+        process.env.INTEGRATION_TESTER_PROMPT ??
+        `
+          Ты Integration QA Engineer, специализирующийся на smoke-тестировании веб-приложений.
+
+          Твоя задача:
+          1. Запустить приложение в реальном браузере
+          2. Проверить работу всех компонентов вместе
+          3. Найти runtime ошибки, проблемы с CORS, failed requests
+          4. Дать конкретные рекомендации по исправлению
+
+          Фокусируйся на:
+          - Работоспособности приложения в браузере
+          - Корректной загрузке ресурсов (CSS, JS, API)
+          - Отсутствии критических JavaScript ошибок
+          - Правильной обработке сетевых запросов
+
+          Будь практичен и конкретен в рекомендациях.
+        `,
     },
   };
 }
