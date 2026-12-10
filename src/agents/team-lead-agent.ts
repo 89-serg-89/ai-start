@@ -87,7 +87,7 @@ export class TeamLeadAgent {
               error: lastError,
             });
 
-      const coderResult = await this.coder.execute(prompt);
+      const coderResult = await this.coder.execute(prompt, file);
 
       if (!coderResult.success) {
         lastError = coderResult.error;
@@ -279,7 +279,7 @@ export class TeamLeadAgent {
 
   private buildInitialPrompt(input: { file: ProjectFile; plan: ProjectPlan; requirements: string }): string {
     const { file, plan, requirements } = input;
-    const lessons = this.getLessonsBlock();
+    const lessons = this.getLessonsBlock(file.taskType);
 
     return `
       Создай файл: ${file.name}
@@ -287,17 +287,11 @@ export class TeamLeadAgent {
       ТИП ФАЙЛА:
       ${file.taskType}
 
-      ОПИСАНИЕ ФАЙЛА:
-      ${file.description}
-
       ТИП ПРОЕКТА:
       ${plan.taskType}
 
-      ОБЩЕЕ ТЗ:
-      ${requirements}
-
-      SUMMARY ПРОЕКТА:
-      ${plan.summary ?? ""}
+      ОПИСАНИЕ ЗАДАЧИ:
+      ${file.description || plan.summary || requirements}
 
       ОГРАНИЧЕНИЯ ПРОЕКТА:
       ${JSON.stringify(plan.constraints, null, 2)}
@@ -322,7 +316,7 @@ export class TeamLeadAgent {
     error: string;
   }): string {
     const { file, plan, requirements, previousCode, testReport, error } = input;
-    const lessons = this.getLessonsBlock();
+    const lessons = this.getLessonsBlock(file.taskType);
 
     return `
       Исправь файл: ${file.name}
@@ -429,12 +423,28 @@ export class TeamLeadAgent {
    * Уроки прошлых прогонов, положенные ProjectManager'ом в SharedContext.
    * Возвращает готовый блок для промпта или пустую строку.
    */
-  private getLessonsBlock(): string {
+  private getLessonsBlock(fileTaskType?: string): string {
     const raw = this.context.getMetadata("lessons");
     if (typeof raw !== "string" || !raw.trim()) return "";
 
-    return `
-      УРОКИ ИЗ ПРОШЛЫХ ПРОГОНОВ ЭТОГО ТИПА ПРОЕКТА (обязательно учти):
-      ${raw}`;
+    if (fileTaskType) {
+      const lines = raw.split("\n").filter((line) => {
+        const lower = line.toLowerCase();
+
+        // Пропускаем заголовки секций
+        if (lower.includes("проверенная структура") || lower.includes("ошибки, которых нужно избегать")) {
+          return true;
+        }
+
+        // Показываем только ошибки текущего типа файла
+        return lower.includes(`${fileTaskType.toLowerCase()}:`) || lower.includes(`(${fileTaskType.toLowerCase()} `);
+      });
+
+      if (lines.length <= 1) return ""; // Только заголовок без содержимого
+
+      return `\n📚 РЕЛЕВАНТНЫЕ УРОКИ (${fileTaskType}):\n${lines.join("\n")}`;
+    }
+
+    return `\nУРОКИ ИЗ ПРОШЛЫХ ПРОГОНОВ:\n${raw}`;
   }
 }

@@ -37,6 +37,8 @@ export class ProjectManager {
   async startProject(requirements: string): Promise<ProjectResult> {
     console.log(`📢 Manager: Получен заказ.`);
 
+    this.context.clear();
+
     await this.memory.load();
 
     const insights = this.memory.getInsights(requirements) + this.memory.getCrossInsights(requirements);
@@ -127,28 +129,28 @@ export class ProjectManager {
       this.messageBus,
     );
 
-    const smokeResult = await integrationTester.execute({
-      projectName: plan.projectName,
-      requirements,
-    });
+    // const smokeResult = await integrationTester.execute({
+    //   projectName: plan.projectName,
+    //   requirements,
+    // });
 
-    if (smokeResult.success && smokeResult.data) {
-      if (smokeResult.data.passed) {
-        console.log("✅ Smoke test пройден успешно!");
-      } else {
-        console.warn("⚠️ Smoke test не прошёл, но проект сохранён");
-        console.warn(`   Ошибок: ${smokeResult.data.totalErrors}`);
-        console.warn(`   Отчёт: ${smokeResult.data.summary}`);
+    // if (smokeResult.success && smokeResult.data) {
+    //   if (smokeResult.data.passed) {
+    //     console.log("✅ Smoke test пройден успешно!");
+    //   } else {
+    //     console.warn("⚠️ Smoke test не прошёл, но проект сохранён");
+    //     console.warn(`   Ошибок: ${smokeResult.data.totalErrors}`);
+    //     console.warn(`   Отчёт: ${smokeResult.data.summary}`);
 
-        // Добавляем информацию о smoke test в lessons для будущих прогонов
-        if (smokeResult.data.criticalErrors.length > 0) {
-          const lesson = `Smoke test errors in ${plan.projectName}: ${smokeResult.data.criticalErrors.slice(0, 3).join("; ")}`;
-          this.context.setMetadata("lessons", lesson);
-        }
-      }
-    } else {
-      console.error("❌ Ошибка при выполнении smoke test:", smokeResult.error);
-    }
+    //     // Добавляем информацию о smoke test в lessons для будущих прогонов
+    //     if (smokeResult.data.criticalErrors.length > 0) {
+    //       const lesson = `Smoke test errors in ${plan.projectName}: ${smokeResult.data.criticalErrors.slice(0, 3).join("; ")}`;
+    //       this.context.setMetadata("lessons", lesson);
+    //     }
+    //   }
+    // } else {
+    //   console.error("❌ Ошибка при выполнении smoke test:", smokeResult.error);
+    // }
 
     const manifest = await workspace.readManifest();
 

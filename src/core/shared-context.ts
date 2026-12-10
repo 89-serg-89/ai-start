@@ -31,6 +31,29 @@ export class SharedContext {
       .join("\n\n");
   }
 
+  getRelevantContext(dependencies: string[], maxCharsPerFile = 6000): string {
+    if (dependencies.length === 0) {
+      return "Нет зависимостей. Это первый файл.";
+    }
+
+    const relevant = dependencies
+      .map((dep) => {
+        const content = this.files.get(dep);
+        if (!content) return null;
+
+        const preview =
+          content.length > maxCharsPerFile
+            ? content.slice(0, maxCharsPerFile) + `\n... (${content.length} символов)`
+            : content;
+
+        return `--- ФАЙЛ: ${dep} ---\n${preview}`;
+      })
+      .filter(Boolean)
+      .join("\n\n");
+
+    return relevant || "Зависимости указаны, но файлы не найдены в контексте.";
+  }
+
   getFileNames(): string[] {
     return Array.from(this.files.keys());
   }
