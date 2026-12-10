@@ -44,10 +44,7 @@ export class BrowserTestTool {
       const port = 3000 + Math.floor(Math.random() * 1000);
       console.log(`🌐 [BrowserTestTool] Запуск сервера на порту ${port}...`);
 
-      // Используем прямой путь к бинарнику вместо npx (быстрее, надёжнее)
-      const serveBin = path.join(this.workspacePath, "..", "node_modules", ".bin", "serve");
-
-      this.serverProcess = spawn(serveBin, [".", "-l", port.toString(), "-s"], {
+      this.serverProcess = spawn("npx", ["serve", ".", "-l", port.toString(), "-s"], {
         cwd: this.workspacePath,
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, FORCE_COLOR: "0" },

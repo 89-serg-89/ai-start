@@ -85,7 +85,7 @@ export class IntegrationTesterAgent extends BaseAgent {
       };
 
       // Отправляем событие в шину сообщений
-      this.messageBus.send("IntegrationTesterAgent", "ProjectManager", "response", {
+      this.messageBus?.send("IntegrationTesterAgent", "ProjectManager", "response", {
         type: "smoke_test_completed",
         projectName: input.projectName,
         passed: smokeReport.passed,

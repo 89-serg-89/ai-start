@@ -68,7 +68,6 @@
     "taskType": "game",
     "success": true,
     "lessons": [
-      "script.js (попытка 1): Не удалось выполнить node --check: Error: Нельзя писать служебный файл как проектный: .agent/tmp/syntax-check-1796800902229.js",
       "script.js (попытка 2): Не удалось выполнить node --check: Error: Нельзя писать служебный файл как проектный: .agent/tmp/syntax-check-1796800909164.js",
       "script.js (попытка 3): Не удалось выполнить node --check: Error: Нельзя писать служебный файл как проектный: .agent/tmp/syntax-check-1796800915057.js",
       "script.js: Не удалось создать script.js после 3 попыток. Последняя версия сохранена как failed.",
@@ -77,13 +76,15 @@
       "script.js (попытка 2): JS: Попытка импортировать не-JS файл (CSS/HTML) как модуль. Это вызовет ошибку MIME type в браузере.; Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/snake-game/.agent/tmp/syntax-check-1796832549957.js:228\n                            ",
       "script.js (попытка 3): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/snake-game/.agent/tmp/syntax-check-1796832555996.js:219\n                                if (dx > 0 && dx > 10 && dx > Math.abs(dy) && dx > 10 && dx > Math.abs(dy) && dx > 10 && dx > Math",
       "script.js (попытка 1): JS: Попытка импортировать не-JS файл (CSS/HTML) как модуль. Это вызовет ошибку MIME type в браузере.; Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/snake-game/.agent/tmp/syntax-check-1796834510768.js:61\nfunction drawSnake() {\n^\n\nSyn",
-      "script.js (попытка 1): JS: Попытка импортировать не-JS файл (CSS/HTML) как модуль. Это вызовет ошибку MIME type в браузере.; Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/snake-game/.agent/tmp/syntax-check-1796835355962.js:92\nfunction drawGame() {\n^\n\nSynt"
+      "script.js (попытка 1): JS: Попытка импортировать не-JS файл (CSS/HTML) как модуль. Это вызовет ошибку MIME type в браузере.; Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/snake-game/.agent/tmp/syntax-check-1796835355962.js:92\nfunction drawGame() {\n^\n\nSynt",
+      "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/snake-game/.agent/tmp/syntax-check-1796898410211.js:22\nfunction initGame() {\n^\n\nSyntaxError: Identifier 'initGame' has already been declared\n    at checkSyntax (node:internal/main/check_"
     ],
     "bestStructure": [
       "index.html",
-      "styles.css",
-      "script.js"
+      "script.js",
+      "game.module.js",
+      "styles.css"
     ],
-    "timestamp": 1796897452759
+    "timestamp": 1796898431337
   }
 ]
