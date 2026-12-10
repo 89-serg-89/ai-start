@@ -44,7 +44,7 @@ export class BrowserTestTool {
       const port = 3000 + Math.floor(Math.random() * 1000);
       console.log(`🌐 [BrowserTestTool] Запуск сервера на порту ${port}...`);
 
-      this.serverProcess = spawn("npx", ["serve", ".", "-l", port.toString(), "-s"], {
+      this.serverProcess = spawn("npx", ["serve", ".", "-l", port.toString()], {
         cwd: this.workspacePath,
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, FORCE_COLOR: "0" },
