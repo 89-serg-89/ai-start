@@ -41,48 +41,60 @@ export class BrowserTestTool {
    */
   private async startServer(): Promise<number> {
     return new Promise((resolve, reject) => {
-      // Генерируем случайный порт в диапазоне 3000-3999
       const port = 3000 + Math.floor(Math.random() * 1000);
-
       console.log(`🌐 [BrowserTestTool] Запуск сервера на порту ${port}...`);
 
-      // Запускаем serve в режиме SPA (-s флаг)
-      this.serverProcess = spawn("npx", ["serve", ".", "-l", port.toString(), "-s"], {
+      // Используем прямой путь к бинарнику вместо npx (быстрее, надёжнее)
+      const serveBin = path.join(this.workspacePath, "..", "node_modules", ".bin", "serve");
+
+      this.serverProcess = spawn(serveBin, [".", "-l", port.toString(), "-s"], {
         cwd: this.workspacePath,
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, FORCE_COLOR: "0" },
       });
 
-      let stdout = "";
+      let output = "";
+      let resolved = false;
 
-      // Слушаем stdout для определения успешного запуска
-      this.serverProcess.stdout?.on("data", (data: Buffer) => {
-        stdout += data.toString();
-        // serve выводит "Accepting connections" когда готов
-        if (stdout.includes("Accepting connections")) {
+      const tryResolve = () => {
+        if (!resolved && output.includes("Accepting connections")) {
+          resolved = true;
+          clearTimeout(timer);
           resolve(port);
         }
+      };
+
+      // Слушаем ОБА потока — serve может писать в любой
+      this.serverProcess.stdout?.on("data", (data: Buffer) => {
+        output += data.toString();
+        tryResolve();
       });
 
-      // Обрабатываем ошибки
       this.serverProcess.stderr?.on("data", (data: Buffer) => {
         const msg = data.toString();
+        output += msg;
         if (msg.includes("EADDRINUSE")) {
+          clearTimeout(timer);
           reject(new Error(`Порт ${port} уже занят`));
         }
+        tryResolve();
       });
 
       this.serverProcess.on("error", (err) => {
+        clearTimeout(timer);
         reject(err);
       });
 
-      // Таймаут 10 секунд на запуск сервера
-      setTimeout(() => {
-        if (this.serverProcess) {
-          this.serverProcess.kill();
+      // Увеличенный таймаут + проверка что процесс ещё жив
+      const timer = setTimeout(() => {
+        if (!resolved) {
+          console.error(`[BrowserTestTool] Server output so far:\n${output}`);
+          if (this.serverProcess) {
+            this.serverProcess.kill();
+          }
           reject(new Error("Таймаут запуска сервера"));
         }
-      }, 10000);
+      }, 20000);
     });
   }
 
@@ -128,7 +140,7 @@ export class BrowserTestTool {
       // Шаг 2: Запускаем браузер (Chromium)
       this.browser = await chromium.launch({
         headless: config.headless ?? true,
-        channel: "chromium", // Заставляет использовать стабильный канал, если доступен
+        executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
         args: ["--no-sandbox", "--disable-setuid-sandbox"], // Часто требуется для Docker/Alpine
       });
 

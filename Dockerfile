@@ -1,40 +1,24 @@
-FROM node:24-alpine
+FROM node:24-bookworm-slim
 
-# 1. Устанавливаем системные зависимости
-RUN apk add --no-cache \
-    git python3 make g++ \
-    chromium nss freetype harfbuzz ca-certificates ttf-freefont \
-    libx11 libxcomposite libxdamage libxrandr libxext libxtst \
-    libxcb libxi libxkbcommon dbus-libs alsa-lib pango cairo
+# Системные зависимости для сборки нативных модулей
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git python3 make g++ ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# 2. Копируем манифесты зависимостей
 COPY package*.json ./
-
-# 3. Устанавливаем зависимости
 RUN npm ci
 
-# Устанавливаем браузеры Playwright
-RUN npx playwright install chromium
+# Playwright сам установит нужные системные либы и браузер
+ENV PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright
+RUN npx playwright install --with-deps chromium
 
-# 4. Копируем исходный код агента
 COPY . .
 
-# 5. Подготовка рабочих директорий
-# WorkspaceTool пишет в ./workspace
-RUN mkdir -p /app/workspace && \
-    chown -R node:node /app
+RUN mkdir -p /app/workspace && chown -R node:node /app
 
-# 6. Безопасность: работаем не под root
 USER node
 
-ENV PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright
-
-# 7. Точка входа. 
-# Эта команда выполнится всегда. Аргументы из docker-compose добавятся в конец.
 ENTRYPOINT ["npx", "tsx", "src/index.ts"]
-
-# 8. Дефолтные аргументы (если в compose не указаны)
-# В твоем index.ts пустой запуск = демо-режим
 CMD []
