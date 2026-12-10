@@ -7,7 +7,7 @@ const USAGE = `
 Использование:
   npm start -- new "<требования>"         Создать новый проект
   npm start -- new "<требования>" --verbose
-  npm start -- refine <папка> "<правки>"  Доработать существующий (в разработке)
+  npm start -- refine <папка> "<правки>"  Доработать существующий
 
 Примеры:
   npm start -- new "Сделай новостную ленту с API jsonplaceholder.typicode.com/posts"
@@ -80,14 +80,7 @@ async function main() {
   let result;
 
   if (cli.mode === "refine") {
-    // Заглушка до реализации refineProject — честная, а не молчаливая
-    if (typeof (manager as any).refineProject !== "function") {
-      console.error("❌ Режим refine ещё не реализован. Следующий шаг разработки :)");
-      console.error(`   Папка: ${cli.projectDir}`);
-      console.error(`   Правки: ${cli.requirements}`);
-      process.exit(1);
-    }
-    result = await (manager as any).refineProject(cli.projectDir, cli.requirements);
+    result = await manager.refineProject(cli.projectDir!, cli.requirements);
   } else {
     result = await manager.startProject(cli.requirements);
   }

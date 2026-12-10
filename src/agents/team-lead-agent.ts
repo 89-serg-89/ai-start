@@ -12,6 +12,9 @@ import type {
   ProjectFile,
   ProjectPlan,
   SystemConfig,
+  FileChange,
+  ModifyFileInput,
+  ProjectConstraints,
 } from "../types/index.js";
 
 export class TeamLeadAgent {
@@ -214,6 +217,145 @@ export class TeamLeadAgent {
       attempts: this.maxRetries,
       error: `Не удалось создать ${file.name}: ${lastError || "Coder не вернул код"}`,
       lessons: [],
+    };
+  }
+
+  async modifyFile(input: ModifyFileInput): Promise<FileResult & { backupPath?: string | null }> {
+    const { change, constraints, projectRequirements, changeRequest } = input;
+
+    console.log(`🔧 TeamLead: доработка ${change.name} [${change.action}]`);
+
+    let currentCode = "";
+    if (change.action === "modify") {
+      currentCode = await this.workspace.readCode(change.name);
+      this.context.addFile(change.name, currentCode);
+    }
+
+    // Для create регистрируем файл в манифесте, если его там ещё нет
+    const manifest = await this.workspace.readManifest();
+    if (manifest && !manifest.files[change.name]) {
+      manifest.files[change.name] = {
+        name: change.name,
+        description: change.instruction,
+        taskType: change.taskType,
+        dependsOn: change.dependsOn ?? [],
+        status: "planned",
+        attempts: 0,
+      };
+      await this.workspace.writeManifest(manifest);
+    }
+
+    await this.workspace.markFileStatus(change.name, "in_progress");
+
+    const file: ProjectFile = {
+      name: change.name,
+      description: change.instruction,
+      taskType: change.taskType,
+      dependsOn: change.dependsOn,
+      priority: change.priority,
+    };
+
+    const lessons: string[] = [];
+    let lastCode = "";
+    let lastTestReport: FileTestReport | undefined;
+    let lastError = "";
+
+    for (let attempt = 1; attempt <= this.maxRetries; attempt++) {
+      console.log(`  🔄 Попытка ${attempt}/${this.maxRetries}`);
+      await this.workspace.updateFile(change.name, { attempts: attempt, status: "in_progress" });
+
+      const prompt = this.buildRefinePrompt({
+        file,
+        currentCode,
+        constraints,
+        projectRequirements,
+        changeRequest,
+        previousCode: attempt > 1 ? lastCode : undefined,
+        testReport: lastTestReport,
+        error: lastError,
+      });
+
+      const coderResult = await this.coder.execute(prompt, file);
+      if (!coderResult.success) {
+        lastError = coderResult.error;
+        console.error(`  ❌ CoderAgent ошибка: ${lastError}`);
+        continue;
+      }
+
+      lastCode = coderResult.data.code;
+
+      const testResult = await this.tester.execute({
+        fileName: change.name,
+        code: lastCode,
+        taskType: change.taskType,
+        fileDescription: `${change.instruction}\n(доработка: ${changeRequest})`,
+        projectRequirements: `${projectRequirements}\n\nТЕКУЩАЯ ДОРАБОТКА: ${changeRequest}`,
+        constraints,
+      });
+
+      if (!testResult.success) {
+        lastError = testResult.error;
+        continue;
+      }
+
+      lastTestReport = testResult.data;
+      await this.workspace.saveReport(
+        `refine-${this.safeName(change.name)}-attempt-${attempt}.md`,
+        lastTestReport.report,
+      );
+
+      if (!lastTestReport.hasCriticalErrors) {
+        // Бэкап ПЕРЕД записью — только один раз, до первой успешной перезаписи
+        const backupPath = await this.backupOnce(change.name);
+
+        const savedPath = await this.workspace.saveCode(change.name, lastCode);
+        this.context.addFile(change.name, lastCode);
+
+        await this.workspace.markFileStatus(change.name, "modified", {
+          attempts: attempt,
+          error: undefined,
+          lastReportFile: lastTestReport.reportFile,
+        });
+
+        this.messageBus.send("TeamLeadAgent", "ProjectManager", "response", {
+          type: "file_modified",
+          fileName: change.name,
+          path: savedPath,
+        });
+
+        console.log(`  ✅ ${change.name} доработан и сохранен`);
+
+        return {
+          success: true,
+          fileName: change.name,
+          path: savedPath,
+          content: lastCode,
+          attempts: attempt,
+          testReport: lastTestReport,
+          lessons,
+          backupPath,
+        };
+      }
+
+      lastError = lastTestReport.criticalErrors.join("; ");
+      lessons.push(`${change.name} (попытка ${attempt}): ${lastError.slice(0, 250)}`);
+      console.log(`  ⚠️ Критические ошибки: ${lastError}`);
+    }
+
+    // Провал: НЕ перезаписываем рабочий файл черновиком (в отличие от developFile).
+    // Возвращаем исходный статус, чтобы проект остался рабочим.
+    await this.workspace.markFileStatus(change.name, change.action === "modify" ? "created" : "failed", {
+      error: lastError || "Не удалось пройти тестирование",
+      lastReportFile: lastTestReport?.reportFile,
+    });
+
+    return {
+      success: false,
+      fileName: change.name,
+      attempts: this.maxRetries,
+      testReport: lastTestReport,
+      error: `Не удалось доработать ${change.name}: ${lastError || "Coder не вернул код"}`,
+      lessons,
     };
   }
 
@@ -480,5 +622,69 @@ export class TeamLeadAgent {
     }
 
     return `\nУРОКИ ИЗ ПРОШЛЫХ ПРОГОНОВ:\n${raw}`;
+  }
+
+  /** Бэкапим один раз за вызов modifyFile (чтобы ретраи не перезатёрли оригинал) */
+  private refineBackupCache = new Map<string, string | null>();
+
+  private async backupOnce(fileName: string): Promise<string | null> {
+    if (this.refineBackupCache.has(fileName)) return this.refineBackupCache.get(fileName)!;
+    const refinementId = this.context.getMetadata("refinementId") ?? `refine-${Date.now()}`;
+    const backupPath = await this.workspace.backupFile(fileName, String(refinementId));
+    this.refineBackupCache.set(fileName, backupPath);
+    return backupPath;
+  }
+
+  private buildRefinePrompt(input: {
+    file: ProjectFile;
+    currentCode: string;
+    constraints: ProjectConstraints;
+    projectRequirements: string;
+    changeRequest: string;
+    previousCode?: string;
+    testReport?: FileTestReport;
+    error?: string;
+  }): string {
+    const { file, currentCode, constraints, projectRequirements, changeRequest } = input;
+    const codeToEdit = input.previousCode ?? currentCode;
+    const lessons = this.getLessonsBlock(file.taskType);
+
+    const fixBlock = input.previousCode
+      ? `
+ПРЕДЫДУЩАЯ ВЕРСИЯ НЕ ПРОШЛА ПРОВЕРКУ. Исправь ошибки:
+${input.testReport?.criticalErrors?.map((x) => `- ${x}`).join("\n") || input.error}
+`
+      : "";
+
+    return `
+Доработай существующий файл: ${file.name}
+
+ТИП ФАЙЛА: ${file.taskType}
+
+ИСХОДНОЕ ТЗ ПРОЕКТА:
+${projectRequirements}
+
+ЗАПРОС НА ДОРАБОТКУ:
+${changeRequest}
+
+ЧТО ИЗМЕНИТЬ В ЭТОМ ФАЙЛЕ:
+${file.description}
+
+ОГРАНИЧЕНИЯ:
+${JSON.stringify(constraints, null, 2)}
+
+ТЕКУЩИЙ КОД ФАЙЛА:
+\`\`\`
+${codeToEdit}
+\`\`\`
+${fixBlock}
+ТРЕБОВАНИЯ (КРИТИЧЕСКИ ВАЖНО):
+1. Это ТОЧЕЧНАЯ правка, а не переписывание. Сохрани весь существующий код, который не относится к задаче.
+2. Сохрани существующие имена функций, переменных, ID, классы и публичный API файла.
+3. Не удаляй работающую функциональность.
+4. Не меняй moduleSystem проекта и способ подключения файла.
+5. Верни ПОЛНЫЙ обновленный код файла ${file.name}, а не фрагмент.
+${lessons}
+`;
   }
 }

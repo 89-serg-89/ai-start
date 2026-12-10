@@ -1,11 +1,21 @@
 import path from "path";
+import fs from "fs/promises";
 import { ArchitectAgent } from "../agents/architect-agent.js";
 import { TeamLeadAgent } from "../agents/team-lead-agent.js";
 import { IntegrationTesterAgent } from "../agents/integration-tester-agent.js";
+import { RefinePlannerAgent } from "../agents/refine-planner-agent.js";
 import { WorkspaceTool } from "../tools/workspace-tool.js";
 import { CommandTool } from "../tools/command-tool.js";
 import { BrowserTestTool } from "../tools/browser-test-tool.js";
-import type { ProjectFile, ProjectPlan, ProjectResult, SystemConfig } from "../types/index.js";
+import type {
+  ProjectFile,
+  ProjectPlan,
+  ProjectResult,
+  SystemConfig,
+  ChangePlan,
+  RefinementEntry,
+  WorkspaceManifest,
+} from "../types/index.js";
 import { LLMProviderFactory } from "./llm-provider.js";
 import { SharedContext } from "./shared-context.js";
 import { MessageBus } from "./message-bus.js";
@@ -188,6 +198,200 @@ export class ProjectManager {
     };
   }
 
+  async refineProject(projectDir: string, changeRequest: string): Promise<ProjectResult> {
+    console.log(`📢 Manager: доработка проекта ${projectDir}`);
+
+    this.context.clear();
+    await this.memory.load();
+
+    // 1. Резолвим workspace и читаем манифест — он источник истины
+    const resolved = path.resolve(projectDir);
+    const workspace = new WorkspaceTool(path.dirname(resolved), path.basename(resolved));
+
+    const manifest = await workspace.readManifest();
+    if (!manifest) {
+      return {
+        success: false,
+        error: `Не найден manifest.json в ${resolved}. Дорабатывать можно только проекты, созданные через "new".`,
+      };
+    }
+
+    // 2. Загружаем ВСЕ существующие файлы в контекст (кодеру и тестеру нужен полный проект)
+    const fileNames = await workspace.listProjectFiles();
+    for (const name of fileNames) {
+      this.context.addFile(name, await workspace.readCode(name));
+    }
+
+    const typeInsights = this.memory.getInsightsByType(manifest.taskType);
+    if (typeInsights) this.context.setMetadata("lessons", typeInsights);
+
+    const refinementId = `refine-${Date.now()}`;
+    this.context.setMetadata("refinementId", refinementId);
+
+    // 3. Планируем точечные изменения
+    const planner = new RefinePlannerAgent(
+      LLMProviderFactory.create(this.config.architect.llmConfig),
+      this.config.architect.systemPrompt,
+      this.context,
+      this.messageBus,
+    );
+
+    const planRes = await planner.execute({
+      changeRequest,
+      originalRequirements: manifest.requirements,
+      existingFiles: Object.values(manifest.files),
+      projectContext: await workspace.getProjectContext(),
+    });
+
+    if (!planRes.success) return { success: false, error: planRes.error };
+    const changePlan = planRes.data;
+
+    await workspace.saveJsonReport(`${refinementId}-change-plan.json`, changePlan);
+
+    // 4. Применяем изменения через TeamLead.modifyFile
+    const cmd = new CommandTool(
+      workspace.getWorkspacePath(),
+      path.join(workspace.getWorkspacePath(), ".agent", "logs"),
+    );
+
+    const teamLead = new TeamLeadAgent(
+      LLMProviderFactory.create(this.config.coder.llmConfig),
+      LLMProviderFactory.create(this.config.tester.llmConfig),
+      this.config,
+      workspace,
+      cmd,
+      this.context,
+      this.messageBus,
+      3,
+    );
+
+    const changedFiles: string[] = [];
+    const failedFiles: string[] = [];
+    const backups: Record<string, string> = {};
+    const allLessons: string[] = [];
+
+    const sortedChanges = this.sortChangesByDependencies(changePlan);
+
+    for (const change of sortedChanges) {
+      const res = await teamLead.modifyFile({
+        change,
+        constraints: manifest.constraints,
+        projectRequirements: manifest.requirements,
+        changeRequest,
+      });
+
+      allLessons.push(...(res.lessons ?? []));
+
+      if (res.success) {
+        changedFiles.push(change.name);
+        if (res.backupPath) backups[change.name] = res.backupPath;
+      } else {
+        failedFiles.push(change.name);
+        allLessons.push(`${change.name}: ${res.error}`);
+      }
+    }
+
+    // 5. Интеграция + smoke test
+    let smokePassed = false;
+    let smokeError = "";
+
+    if (changedFiles.length > 0) {
+      const allFiles = await this.collectCreatedFiles(workspace, await workspace.listProjectFiles());
+      await teamLead.integrateFiles(allFiles);
+
+      const logsDir = path.join(workspace.getWorkspacePath(), ".agent", "logs");
+      const browserTest = new BrowserTestTool(workspace.getWorkspacePath(), logsDir);
+      const integrationTester = new IntegrationTesterAgent(
+        LLMProviderFactory.create(this.config.tester.llmConfig),
+        this.config.tester.systemPrompt,
+        workspace,
+        browserTest,
+        this.context,
+        this.messageBus,
+      );
+
+      const smokeResult = await integrationTester.execute({
+        projectName: manifest.projectName,
+        requirements: `${manifest.requirements}\n\nДОРАБОТКА: ${changeRequest}`,
+      });
+
+      if (smokeResult.success && smokeResult.data) {
+        smokePassed = smokeResult.data.passed;
+        if (!smokePassed) {
+          smokeError = smokeResult.data.criticalErrors.slice(0, 3).join("; ");
+          allLessons.push(`Refine smoke errors: ${smokeError}`);
+        }
+      } else {
+        smokeError = smokeResult.error ?? "Smoke test не выполнился";
+      }
+    }
+
+    const success = failedFiles.length === 0 && changedFiles.length > 0 && smokePassed;
+
+    // 6. Откат при провале — проект не оставляем сломанным
+    let rolledBack = false;
+    if (!success && changedFiles.length > 0) {
+      console.warn("↩️ Доработка не прошла проверки. Откатываю изменённые файлы из бэкапов...");
+      for (const change of sortedChanges) {
+        if (!changedFiles.includes(change.name)) continue;
+        const backup = backups[change.name];
+        if (backup) {
+          await workspace.restoreFromBackup(backup, change.name);
+          await workspace.markFileStatus(change.name, "created", { error: undefined });
+        } else {
+          // файл был создан в этой доработке — удаляем
+          await workspace.deleteProjectFile(change.name);
+          await workspace.markFileStatus(change.name, "failed", { error: smokeError || "rolled back" });
+        }
+      }
+      rolledBack = true;
+      console.warn("✅ Откат завершён, проект в исходном состоянии");
+    }
+
+    // 7. История правок в манифесте
+    const entry: RefinementEntry = {
+      id: refinementId,
+      timestamp: new Date().toISOString(),
+      request: changeRequest,
+      summary: changePlan.summary,
+      files: changedFiles,
+      backups,
+      success,
+      rolledBack,
+      error: success ? undefined : smokeError || `Failed: ${failedFiles.join(", ")}`,
+    };
+    await workspace.appendRefinement(entry);
+
+    await this.saveToMemory({
+      taskType: manifest.taskType,
+      files: changedFiles,
+      success,
+      lessons: allLessons,
+    });
+
+    if (!success) {
+      return {
+        success: false,
+        path: workspace.getWorkspacePath(),
+        manifestPath: workspace.getManifestPath(),
+        createdFiles: changedFiles,
+        failedFiles,
+        error: rolledBack
+          ? `Доработка не прошла проверки (${entry.error}). Изменения откачены.`
+          : `Доработка провалена: ${entry.error}`,
+      };
+    }
+
+    console.log(`\n✅ Доработка принята: ${changedFiles.join(", ")}`);
+    return {
+      success: true,
+      path: workspace.getWorkspacePath(),
+      manifestPath: workspace.getManifestPath(),
+      createdFiles: changedFiles,
+      failedFiles: [],
+    };
+  }
+
   private sortFilesByDependencies(files: ProjectFile[]): ProjectFile[] {
     const byName = new Map(files.map((file) => [file.name, file]));
     const result: ProjectFile[] = [];
@@ -254,5 +458,29 @@ export class ProjectManager {
       bestStructure: input.files,
       timestamp: Date.now(),
     });
+  }
+
+  private sortChangesByDependencies(plan: ChangePlan): ChangePlan["changes"] {
+    const byName = new Map(plan.changes.map((c) => [c.name, c]));
+    const result: ChangePlan["changes"] = [];
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+
+    const visit = (c: ChangePlan["changes"][number]): void => {
+      if (visited.has(c.name)) return;
+      if (visiting.has(c.name)) throw new Error(`Циклическая зависимость: ${c.name}`);
+      visiting.add(c.name);
+      for (const dep of c.dependsOn ?? []) {
+        const depChange = byName.get(dep);
+        if (depChange) visit(depChange); // зависимости вне плана уже существуют — пропускаем
+      }
+      visiting.delete(c.name);
+      visited.add(c.name);
+      result.push(c);
+    };
+
+    [...plan.changes].sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100)).forEach(visit);
+
+    return result;
   }
 }

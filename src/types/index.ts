@@ -1,3 +1,41 @@
+export const FILE_TASK_TYPES = [
+  "html",
+  "css",
+  "javascript",
+  "typescript",
+  "json",
+  "markdown",
+  "config",
+  "test",
+  "other",
+] as const;
+
+export type FileTaskType = (typeof FILE_TASK_TYPES)[number];
+
+export const PROJECT_TASK_TYPES = [
+  "website",
+  "spa",
+  "todo-list",
+  "calculator",
+  "news-feed",
+  "quote-generator",
+  "api-client",
+  "node-cli",
+  "library",
+  "game",
+  "general",
+] as const;
+
+export type ProjectTaskType = (typeof PROJECT_TASK_TYPES)[number];
+
+export const FILE_TASK_TYPE_ALIASES: Record<string, FileTaskType> = {
+  js: "javascript",
+  mjs: "javascript",
+  ts: "typescript",
+  md: "markdown",
+  htm: "html",
+};
+
 export interface Message {
   role: "user" | "assistant" | "system";
   content: string;
@@ -14,29 +52,6 @@ export type AgentResult<T = any> =
       data?: undefined;
       error: string;
     };
-
-export type FileTaskType =
-  | "html"
-  | "css"
-  | "javascript"
-  | "typescript"
-  | "json"
-  | "markdown"
-  | "config"
-  | "test"
-  | "other";
-
-export type ProjectTaskType =
-  | "website"
-  | "spa"
-  | "todo-list"
-  | "calculator"
-  | "news-feed"
-  | "quote-generator"
-  | "api-client"
-  | "node-cli"
-  | "library"
-  | "general";
 
 export type RuntimeKind = "browser" | "node" | "mixed";
 
@@ -137,7 +152,7 @@ export interface ProjectResult {
   error?: string;
 }
 
-export type WorkspaceFileStatus = "planned" | "in_progress" | "created" | "failed" | "skipped";
+export type WorkspaceFileStatus = "planned" | "in_progress" | "created" | "modified" | "failed" | "skipped";
 
 export interface ManifestFileEntry {
   name: string;
@@ -189,6 +204,8 @@ export interface WorkspaceManifest {
     branch?: string;
     lastCommit?: string;
   };
+
+  refinements?: RefinementEntry[];
 }
 
 export interface Task {
@@ -217,4 +234,42 @@ export interface SystemConfig {
   coder: AgentConfig;
   tester: AgentConfig;
   integrationTester?: AgentConfig;
+}
+
+export type ChangeAction = "modify" | "create";
+
+export interface FileChange {
+  name: string;
+  action: ChangeAction;
+  taskType: FileTaskType;
+  /** Что конкретно изменить в этом файле */
+  instruction: string;
+  dependsOn?: string[];
+  priority?: number;
+}
+
+export interface ChangePlan {
+  summary: string;
+  changes: FileChange[];
+}
+
+export interface ModifyFileInput {
+  change: FileChange;
+  constraints: ProjectConstraints;
+  /** Исходное ТЗ проекта из манифеста */
+  projectRequirements: string;
+  /** Текущий запрос на доработку */
+  changeRequest: string;
+}
+
+export interface RefinementEntry {
+  id: string;
+  timestamp: string;
+  request: string;
+  summary: string;
+  files: string[];
+  backups: Record<string, string>; // fileName -> путь бэкапа относительно workspace
+  success: boolean;
+  rolledBack: boolean;
+  error?: string;
 }

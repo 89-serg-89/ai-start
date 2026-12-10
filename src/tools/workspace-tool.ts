@@ -1,7 +1,13 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import type { ManifestFileEntry, ProjectPlan, WorkspaceFileStatus, WorkspaceManifest } from "../types/index.js";
+import type {
+  ManifestFileEntry,
+  ProjectPlan,
+  WorkspaceFileStatus,
+  WorkspaceManifest,
+  RefinementEntry,
+} from "../types/index.js";
 
 export class WorkspaceTool {
   private readonly rootDir: string;
@@ -11,6 +17,7 @@ export class WorkspaceTool {
   private readonly logsDir: string;
   private readonly tmpDir: string;
   private readonly manifestPath: string;
+  private readonly backupsDir: string;
 
   constructor(rootDir: string, projectSlug: string) {
     this.rootDir = path.resolve(rootDir);
@@ -20,6 +27,7 @@ export class WorkspaceTool {
     this.logsDir = path.join(this.agentDir, "logs");
     this.tmpDir = path.join(this.agentDir, "tmp");
     this.manifestPath = path.join(this.agentDir, "manifest.json");
+    this.backupsDir = path.join(this.agentDir, "backups");
   }
 
   getWorkspacePath(): string {
@@ -36,6 +44,7 @@ export class WorkspaceTool {
     await fs.mkdir(this.reportsDir, { recursive: true });
     await fs.mkdir(this.logsDir, { recursive: true });
     await fs.mkdir(this.tmpDir, { recursive: true });
+    await fs.mkdir(this.backupsDir, { recursive: true });
   }
 
   async initManifest(
@@ -147,7 +156,7 @@ export class WorkspaceTool {
 
     manifest.stats = {
       plannedFiles: entries.length,
-      createdFiles: entries.filter((f) => f.status === "created").length,
+      createdFiles: entries.filter((f) => f.status === "created" || f.status === "modified").length,
       failedFiles: entries.filter((f) => f.status === "failed").length,
       totalAttempts: entries.reduce((sum, f) => sum + f.attempts, 0),
     };
@@ -195,9 +204,12 @@ export class WorkspaceTool {
 
     const sha256 = this.sha256(code);
 
+    const manifest = await this.readManifest();
+    const currentStatus = manifest?.files[this.normalizeRelativePath(fileName)]?.status;
+
     await this.updateFile(fileName, {
       sha256,
-      status: "created",
+      status: currentStatus === "modified" ? "modified" : "created",
       error: undefined,
     });
 
@@ -350,6 +362,55 @@ export class WorkspaceTool {
     await this.ensure();
 
     console.log("🧹 [Workspace] Fresh run: workspace очищен от предыдущих файлов");
+  }
+
+  /**
+   * Бэкап файла перед изменением.
+   * Возвращает путь бэкапа ОТНОСИТЕЛЬНО workspace (для манифеста) или null, если файла нет.
+   */
+  async backupFile(fileName: string, refinementId: string): Promise<string | null> {
+    const safeName = this.normalizeRelativePath(fileName);
+    const sourcePath = this.resolveInsideWorkspace(safeName);
+
+    try {
+      await fs.access(sourcePath);
+    } catch {
+      return null; // новый файл — бэкапить нечего
+    }
+
+    const relBackup = path.join(".agent", "backups", refinementId, safeName).replace(/\\/g, "/");
+    const backupPath = path.join(this.workspaceDir, relBackup);
+
+    await fs.mkdir(path.dirname(backupPath), { recursive: true });
+    await fs.copyFile(sourcePath, backupPath);
+
+    return relBackup;
+  }
+
+  /** Восстановление файла из бэкапа (относительный путь из манифеста) */
+  async restoreFromBackup(relativeBackupPath: string, fileName: string): Promise<void> {
+    const normalized = this.normalizeRelativePath(relativeBackupPath);
+    if (!normalized.startsWith(".agent/backups/")) {
+      throw new Error(`restoreFromBackup: путь не из backups: ${relativeBackupPath}`);
+    }
+    const backupPath = path.join(this.workspaceDir, normalized);
+    const targetPath = this.resolveInsideWorkspace(fileName);
+
+    await fs.mkdir(path.dirname(targetPath), { recursive: true });
+    await fs.copyFile(backupPath, targetPath);
+  }
+
+  /** Удалить файл, созданный в рамках неудачной доработки (при откате) */
+  async deleteProjectFile(fileName: string): Promise<void> {
+    const filePath = this.resolveInsideWorkspace(fileName);
+    await fs.rm(filePath, { force: true });
+  }
+
+  /** Запись истории правок в манифест */
+  async appendRefinement(entry: RefinementEntry): Promise<void> {
+    const manifest = await this.requireManifest();
+    manifest.refinements = [...(manifest.refinements ?? []), entry];
+    await this.writeManifest(manifest);
   }
 
   private async requireManifest(): Promise<WorkspaceManifest> {

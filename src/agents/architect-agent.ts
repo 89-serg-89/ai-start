@@ -1,49 +1,17 @@
 import { z } from "zod";
+type PlanFromSchema = z.infer<typeof ProjectPlanSchema>;
+const _planTypeCheck: (p: PlanFromSchema) => ProjectPlan = (p) => p;
 import { BaseAgent } from "../core/agent.js";
+import { FILE_TASK_TYPES, PROJECT_TASK_TYPES, FILE_TASK_TYPE_ALIASES } from "../types/index.js";
 import type { AgentResult, ProjectPlan } from "../types/index.js";
 import { SharedContext } from "../core/shared-context.js";
 import { MessageBus } from "../core/message-bus.js";
 import type { LLMProvider } from "../core/llm-provider.js";
 
-const FILE_TASK_TYPES = [
-  "html",
-  "css",
-  "javascript",
-  "typescript",
-  "json",
-  "markdown",
-  "config",
-  "test",
-  "other",
-] as const;
-
-const PROJECT_TASK_TYPES = [
-  "website",
-  "spa",
-  "todo-list",
-  "calculator",
-  "news-feed",
-  "quote-generator",
-  "api-client",
-  "node-cli",
-  "library",
-  "game",
-  "general",
-] as const;
-
-/** Детерминированная нормализация синонимов — НЕ замалчивание ошибок */
-const ALIASES: Record<string, string> = {
-  js: "javascript",
-  mjs: "javascript",
-  ts: "typescript",
-  md: "markdown",
-  htm: "html",
-};
-
 const FileTaskTypeSchema = z
   .string()
   .transform((v) => v.trim().toLowerCase())
-  .transform((v) => ALIASES[v] ?? v)
+  .transform((v) => FILE_TASK_TYPE_ALIASES[v] ?? v)
   .pipe(z.enum(FILE_TASK_TYPES));
 
 const CommandSchema = z.union([
