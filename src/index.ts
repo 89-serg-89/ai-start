@@ -98,12 +98,13 @@ async function main() {
     console.log(`\n✅ Готово! Папка проекта: ${result.path}`);
     if (result.manifestPath) console.log(`🧾 Manifest: ${result.manifestPath}`);
     console.log(`⏱️ Время выполнения: ${duration} сек`);
+    process.exit(0);
   } else {
     console.log("❌ Ошибка:", result.error);
     if (result.failedFiles?.length) {
       console.log("   Проваленные файлы:", result.failedFiles.join(", "));
     }
-    process.exitCode = 1;
+    process.exit(1);
   }
 }
 

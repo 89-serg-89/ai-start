@@ -224,6 +224,15 @@ export class TeamLeadAgent {
   async integrateFiles(files: { name: string; content: string }[]): Promise<void> {
     console.log(`\n🔗 TeamLead: фаза интеграции...`);
 
+    const importedFiles = new Set<string>();
+    for (const file of files) {
+      if (!file.name.endsWith(".js")) continue;
+      const imports = file.content.matchAll(/from\s+["']\.\/([^"']+)["']/g);
+      for (const match of imports) {
+        importedFiles.add(match[1]);
+      }
+    }
+
     const htmlFile = files.find((f) => f.name === "index.html");
 
     if (!htmlFile) {
@@ -252,6 +261,11 @@ export class TeamLeadAgent {
     }
 
     for (const jsFile of jsFiles) {
+      if (importedFiles.has(jsFile)) {
+        console.log(`  ⏭️ Пропуск ${jsFile} (импортируется другим модулем)`);
+        continue;
+      }
+
       if (!html.includes(jsFile)) {
         const usesModules = this.looksLikeEsmProject(files);
         const script = usesModules

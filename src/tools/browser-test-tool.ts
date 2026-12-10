@@ -211,12 +211,15 @@ export class BrowserTestTool {
         console.log(`📸 [BrowserTestTool] Скриншот сохранён: ${config.screenshotPath}`);
       }
 
+      const hasCriticalErrors = result.pageErrors.length > 0 || result.consoleMessages.some((m) => m.type === "error");
+
       // Шаг 8: Проверяем HTTP статус ответа
-      if (response && response.ok()) {
+      if (response && response.ok() && !hasCriticalErrors) {
         result.success = true;
+      } else if (response && !response.ok()) {
+        result.error = `HTTP ${response.status()}: ${response.statusText()}`;
       } else {
-        result.success = false;
-        result.error = `HTTP ${response?.status()}: ${response?.statusText()}`;
+        result.error = `Runtime errors detected: ${result.pageErrors.length} page errors, ${result.consoleMessages.filter((m) => m.type === "error").length} console errors`;
       }
 
       // Закрываем страницу

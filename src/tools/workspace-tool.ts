@@ -70,10 +70,7 @@ export class WorkspaceTool {
     }
 
     if (existing && mode === "fresh") {
-      // Архивируем старый манифест, чтобы история прогонов не терялась
-      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-      await fs.rename(this.manifestPath, path.join(this.reportsDir, `manifest-${stamp}.json`));
-      console.log(`📦 [Workspace] Существующий проект обнаружен — старый manifest архивирован в .agent/reports/`);
+      await this.cleanForFreshRun();
     }
 
     const now = new Date().toISOString();
@@ -324,6 +321,35 @@ export class WorkspaceTool {
   extractCodeFromMarkdown(text: string): string {
     const match = text.match(/```(?:typescript|javascript|html|css|json|md|markdown)?\s*\n([\s\S]*?)```/i);
     return match ? match[1].trim() : text.trim();
+  }
+
+  /**
+   * Полная очистка workspace перед новой генерацией (mode === "fresh").
+   * Удаляет все проектные файлы и служебные директории.
+   * Сохраняет только .git (если есть) и node_modules (если есть).
+   */
+  async cleanForFreshRun(): Promise<void> {
+    await this.ensure();
+
+    const entries = await fs.readdir(this.workspaceDir, { withFileTypes: true });
+
+    for (const entry of entries) {
+      // Не трогаем git и node_modules
+      if (entry.name === ".git" || entry.name === "node_modules") continue;
+
+      const fullPath = path.join(this.workspaceDir, entry.name);
+
+      if (entry.isDirectory()) {
+        await fs.rm(fullPath, { recursive: true, force: true });
+      } else {
+        await fs.unlink(fullPath);
+      }
+    }
+
+    // Пересоздаём чистую структуру .agent
+    await this.ensure();
+
+    console.log("🧹 [Workspace] Fresh run: workspace очищен от предыдущих файлов");
   }
 
   private async requireManifest(): Promise<WorkspaceManifest> {
