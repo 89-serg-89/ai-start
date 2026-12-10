@@ -108,6 +108,8 @@ export class RefinePlannerAgent extends BaseAgent {
           throw new Error(`${change.name} зависит от отсутствующего файла ${dep}`);
         }
       }
+
+      this.detectCycles(plan.changes);
     }
   }
 
@@ -175,5 +177,41 @@ ${feedback ? `ПРЕДЫДУЩИЙ ОТВЕТ НЕ ПРОШЁЛ ВАЛИДАЦИ
     const end = cleaned.lastIndexOf("}");
     if (start === -1 || end === -1) return cleaned;
     return cleaned.slice(start, end + 1);
+  }
+
+  /**
+   * Проверяет наличие циклических зависимостей в плане изменений
+   */
+  private detectCycles(changes: ChangePlan["changes"]): void {
+    const byName = new Map(changes.map((c) => [c.name, c]));
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+
+    const visit = (change: ChangePlan["changes"][number]): void => {
+      if (visited.has(change.name)) return;
+      if (visiting.has(change.name)) {
+        const cycleFiles = Array.from(visiting).join(" → ");
+        throw new Error(
+          `Циклическая зависимость в плане: ${cycleFiles} → ${change.name}. ` +
+            `Убери dependsOn, который создаёт цикл.`,
+        );
+      }
+
+      visiting.add(change.name);
+
+      for (const dep of change.dependsOn ?? []) {
+        const depChange = byName.get(dep);
+        if (depChange) {
+          visit(depChange);
+        }
+      }
+
+      visiting.delete(change.name);
+      visited.add(change.name);
+    };
+
+    for (const change of changes) {
+      visit(change);
+    }
   }
 }

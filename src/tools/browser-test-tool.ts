@@ -191,7 +191,7 @@ export class BrowserTestTool {
 
       // Шаг 6: Переходим на страницу и ждём загрузки
       const response = await page.goto(url, {
-        waitUntil: "networkidle", // Ждём пока все network requests завершатся
+        waitUntil: "domcontentloaded",
         timeout: config.timeoutMs ?? 15000,
       });
 

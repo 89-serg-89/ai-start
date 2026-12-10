@@ -54,14 +54,15 @@
     "taskType": "news-feed",
     "success": true,
     "lessons": [
-      "ES-модули не работают через file:// — для type=module нужен HTTP-сервер; не использовать module для single-file plain JS"
+      "ES-модули не работают через file:// — для type=module нужен HTTP-сервер; не использовать module для single-file plain JS",
+      "index.html (попытка 1): Кнопка переключения темы была перемещена вне заголовка, что противоречит требованиям проекта. Она должна находиться в правом верхнем углу заголовка.",
+      "Refine smoke errors: "
     ],
     "bestStructure": [
-      "index.html",
       "styles.css",
       "script.js"
     ],
-    "timestamp": 1796744929590
+    "timestamp": 1796916595975
   },
   {
     "id": "1796800917023",
