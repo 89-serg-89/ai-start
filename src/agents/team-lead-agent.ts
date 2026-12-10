@@ -242,6 +242,26 @@ export class TeamLeadAgent {
 
     let html = htmlFile.content;
 
+    const existingFileNames = new Set(files.map((f) => f.name));
+
+    html = html.replace(/<script[^>]*src=["']([^"']+)["'][^>]*><\/script>/gi, (match, src) => {
+      const fileName = src.replace(/^\.\//, "").split("?")[0]; // убираем ./ и query params
+      if (!existingFileNames.has(fileName)) {
+        console.log(`  🗑️ Удалена ссылка на несуществующий JS: ${fileName}`);
+        return "";
+      }
+      return match;
+    });
+
+    html = html.replace(/<link[^>]*href=["']([^"']+\.css)["'][^>]*\/?>/gi, (match, href) => {
+      const fileName = href.replace(/^\.\//, "").split("?")[0];
+      if (!existingFileNames.has(fileName)) {
+        console.log(`  🗑️ Удалена ссылка на несуществующий CSS: ${fileName}`);
+        return "";
+      }
+      return match;
+    });
+
     const cssFiles = files.filter((f) => f.name.endsWith(".css")).map((f) => f.name);
 
     const jsFiles = files.filter((f) => f.name.endsWith(".js")).map((f) => f.name);

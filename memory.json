@@ -81,10 +81,10 @@
     ],
     "bestStructure": [
       "index.html",
+      "script.js",
       "game.module.js",
-      "styles.css",
-      "script.js"
+      "styles.css"
     ],
-    "timestamp": 1796900809539
+    "timestamp": 1796902439891
   }
 ]
