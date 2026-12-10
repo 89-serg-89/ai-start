@@ -56,12 +56,15 @@
     "lessons": [
       "ES-модули не работают через file:// — для type=module нужен HTTP-сервер; не использовать module для single-file plain JS",
       "index.html (попытка 1): Кнопка переключения темы была перемещена вне заголовка, что противоречит требованиям проекта. Она должна находиться в правом верхнем углу заголовка.",
-      "Refine smoke errors: "
+      "Refine smoke errors: ",
+      "styles.css (попытка 1): CSS: несбалансированные скобки: { 32 шт, } 31 шт."
     ],
     "bestStructure": [
+      "index.html",
+      "styles.css",
       "script.js"
     ],
-    "timestamp": 1796916740696
+    "timestamp": 1796917725162
   },
   {
     "id": "1796800917023",
