@@ -1,5 +1,4 @@
 import path from "path";
-import fs from "fs/promises";
 import { ArchitectAgent } from "../agents/architect-agent.js";
 import { TeamLeadAgent } from "../agents/team-lead-agent.js";
 import { IntegrationTesterAgent } from "../agents/integration-tester-agent.js";
@@ -7,15 +6,8 @@ import { RefinePlannerAgent } from "../agents/refine-planner-agent.js";
 import { WorkspaceTool } from "../tools/workspace-tool.js";
 import { CommandTool } from "../tools/command-tool.js";
 import { BrowserTestTool } from "../tools/browser-test-tool.js";
-import type {
-  ProjectFile,
-  ProjectPlan,
-  ProjectResult,
-  SystemConfig,
-  ChangePlan,
-  RefinementEntry,
-  WorkspaceManifest,
-} from "../types/index.js";
+import { GitTool } from "../tools/git-tool.js";
+import type { ProjectFile, ProjectResult, SystemConfig, ChangePlan, RefinementEntry } from "../types/index.js";
 import { LLMProviderFactory } from "./llm-provider.js";
 import { SharedContext } from "./shared-context.js";
 import { MessageBus } from "./message-bus.js";
@@ -173,6 +165,32 @@ export class ProjectManager {
       lessons: allLessons,
     });
 
+    if (success) {
+      console.log("\n📦 ProjectManager: инициализация git репозитория...");
+      const git = new GitTool(workspace, logsDir);
+      const initResult = await git.init();
+
+      if (initResult.success) {
+        // Обновляем манифест - отмечаем что git инициализирован
+        if (manifest) {
+          manifest.git = { enabled: true, initialized: true };
+          await workspace.writeManifest(manifest);
+        }
+
+        // Создаем первый коммит
+        const commitMessage = `Initial commit: ${plan.projectName} (${plan.taskType})`;
+        const commitResult = await git.commit(commitMessage);
+
+        if (commitResult.success) {
+          console.log(`✅ Git: создан начальный коммит`);
+        } else {
+          console.warn(`⚠️ Git: не удалось создать коммит: ${commitResult.stderr}`);
+        }
+      } else {
+        console.warn(`⚠️ Git: не удалось инициализировать репозиторий: ${initResult.stderr}`);
+      }
+    }
+
     console.log(`\n📊 Статистика:`);
     console.log(`   Создано файлов: ${createdFiles.length}`);
     console.log(`   Провалено файлов: ${failedFiles.length}`);
@@ -295,11 +313,12 @@ export class ProjectManager {
     let smokePassed = false;
     let smokeError = "";
 
+    const logsDir = path.join(workspace.getWorkspacePath(), ".agent", "logs");
+
     if (changedFiles.length > 0) {
       const allFiles = await this.collectCreatedFiles(workspace, await workspace.listProjectFiles());
       await teamLead.integrateFiles(allFiles);
 
-      const logsDir = path.join(workspace.getWorkspacePath(), ".agent", "logs");
       const browserTest = new BrowserTestTool(workspace.getWorkspacePath(), logsDir);
       const integrationTester = new IntegrationTesterAgent(
         LLMProviderFactory.create(this.config.tester.llmConfig),
@@ -328,6 +347,13 @@ export class ProjectManager {
 
     const success = failedFiles.length === 0 && changedFiles.length > 0 && smokePassed;
 
+    const git = new GitTool(workspace, logsDir);
+
+    if (!git.isInitialized()) {
+      console.log("ℹ️ Git: пытаюсь инициализировать репозиторий...");
+      await git.init();
+    }
+
     // 6. Откат при провале — проект не оставляем сломанным
     let rolledBack = false;
     if (!success && changedFiles.length > 0) {
@@ -344,8 +370,31 @@ export class ProjectManager {
           await workspace.markFileStatus(change.name, "failed", { error: smokeError || "rolled back" });
         }
       }
+
+      if (git.isInitialized()) {
+        console.log("🔄 Git: откатываю последний коммит...");
+        const rollbackResult = await git.rollbackLast();
+        if (rollbackResult.success) {
+          console.log("✅ Git: коммит откачен");
+        } else {
+          console.warn(`⚠️ Git: не удалось откатить коммит: ${rollbackResult.stderr}`);
+        }
+      }
+
       rolledBack = true;
       console.warn("✅ Откат завершён, проект в исходном состоянии");
+    }
+
+    if (success && changedFiles.length > 0 && git.isInitialized()) {
+      console.log("\n📦 Git: создаю коммит изменений...");
+      const commitMessage = `Refine: ${changeRequest.substring(0, 100)}${changeRequest.length > 100 ? "..." : ""}`;
+      const commitResult = await git.commit(commitMessage);
+
+      if (commitResult.success) {
+        console.log(`✅ Git: создан коммит доработки`);
+      } else {
+        console.warn(`⚠️ Git: не удалось создать коммит: ${commitResult.stderr}`);
+      }
     }
 
     // 7. История правок в манифесте
