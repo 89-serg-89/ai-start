@@ -214,10 +214,9 @@ export class GitTool {
       const fullCommand = `git ${command}`;
       console.log(`⚙️ [GitTool] exec: ${fullCommand}`);
 
-      // Разбиваем команду на части для spawn
-      const parts = command.split(" ");
-      const gitCmd = parts[0];
-      const args = parts.slice(1);
+      // Улучшенный парсинг: разбивает по пробелам, но сохраняет текст в кавычках как один аргумент
+      const match = command.match(/(?:[^\s"]+|"[^"]*")+/g);
+      const args = match ? match.map((arg) => arg.replace(/^"|"$/g, "")) : [];
 
       let stdout = "";
       let stderr = "";
@@ -244,14 +243,13 @@ export class GitTool {
           exitCode: code,
         };
 
-        // Логируем результат
         await this.writeLog({
           command: fullCommand,
           timestamp: new Date().toISOString(),
           result,
         });
 
-        if (!result.success) {
+        if (!result.success && result.stderr) {
           console.error(`❌ [GitTool] Ошибка: ${result.stderr}`);
         }
 
@@ -272,7 +270,7 @@ export class GitTool {
           result,
         });
 
-        console.error(`❌ [GitTool] Ошибка: ${err.message}`);
+        console.error(`❌ [GitTool] Ошибка процесса: ${err.message}`);
         resolve(result);
       });
     });
@@ -319,23 +317,24 @@ export class GitTool {
       await fs.access(gitignorePath);
       // Уже есть - не трогаем
     } catch {
-      const content = `# === СЛУЖЕБНЫЕ ПАПКИ АГЕНТА ===
-        .agent/*
-        !.agent/manifest.json
-        
-        node_modules/
+      const content = `
+# === СЛУЖЕБНЫЕ ПАПКИ АГЕНТА ===
+.agent/*
+!.agent/manifest.json
 
-        # === СЕКРЕТЫ ===
-        .env
-        .env.local
+node_modules/
 
-        # === ОСИ ===
-        .DS_Store
-        Thumbs.db
+# === СЕКРЕТЫ ===
+.env
+.env.local
 
-        # === ЛОГИ ===
-        *.log
-        `;
+# === ОСИ ===
+.DS_Store
+Thumbs.db
+
+# === ЛОГИ ===
+*.log
+`;
       await fs.writeFile(gitignorePath, content, "utf-8");
       console.log("📝 [GitTool] Создан .gitignore");
     }

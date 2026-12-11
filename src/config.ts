@@ -3,13 +3,19 @@ import { LLMConfig, SystemConfig } from "./types/index.js";
 
 dotenv.config();
 
-function createPolzaConfig(modelName: string, temp?: number, tokens?: number): LLMConfig {
+function createPolzaConfig(
+  modelName: string,
+  temp?: number,
+  tokens?: number,
+  reasoning?: LLMConfig["reasoning"],
+): LLMConfig {
   return {
     provider: "polza",
     modelName: modelName,
     temperature: temp || parseFloat(process.env.TEMPERATURE || "0.5"),
     maxTokens: tokens || parseInt(process.env.MAX_TOKENS || "3000"),
     apiKey: process.env.POLZA_API_KEY,
+    reasoning,
     additionalConfig: {
       baseURL: process.env.POLZA_BASE_URL || "https://api.polza.ai/v1",
     },
@@ -25,43 +31,52 @@ export function getSystemConfig(): SystemConfig {
     },
     architect: {
       name: "Architect",
-      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.5, 4000),
+      llmConfig: createPolzaConfig(process.env.ARCHITECT_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.5, 10000, {
+        effort: "low",
+      }),
       systemPrompt: `Ты Senior Architect. 
         КРИТИЧЕСКОЕ ПРАВИЛО: Мы работаем в среде "Vanilla Browser" (без сборщиков, без Node.js).
-        1. ЗАПРЕЩЕНО использовать .ts, .jsx, .vue файлы. Только .html, .css, .js.
-        2. Вся логика должна быть доступна через глобальную область видимости или через <script type="module"> с явными import/export.
-        3. Ты создаешь план файлов. Для каждого файла ты должен явно прописать, какие ID и Class Names он использует.
-        4. Если ты создаешь index.html, ты ОБЯЗАН включить в него все ID, которые будут использоваться в script.js (например, weather-card, error-box, loader).
-        5. Если ты создаешь script.js, ты ОБЯЗАН использовать только те ID, которые уже есть в index.html или которые ты сам только что запланировал в index.html.
-        6. Запрещено придумывать ID в JS, если их нет в HTML."
+        - ЗАПРЕЩЕНО использовать .ts, .jsx, .vue файлы. Только .html, .css, .js.
+        - Вся логика должна быть доступна через глобальную область видимости или через <script type="module"> с явными import/export.
+        - Ты создаешь план файлов. Для каждого файла ты должен явно прописать, какие ID и Class Names он использует.
+        - Если ты создаешь index.html, ты ОБЯЗАН включить в него все ID, которые будут использоваться в script.js (например, weather-card, error-box, loader).
+        - Если ты создаешь script.js, ты ОБЯЗАН использовать только те ID, которые уже есть в index.html или которые ты сам только что запланировал в index.html.
+        - Запрещено придумывать ID в JS, если их нет в HTML."
+        - Твой ответ должен быть КОРОТКИМ. Не пиши примеры кода в план. Только структура файлов и ID.
         `,
     },
     coder: {
       name: "CoderAgent",
-      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.2, 6000),
+      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.2, 16000, {
+        effort: "low",
+      }),
       systemPrompt: `Ты Senior Developer.
 
         ПРАВИЛА:
-        1. Верни ТОЛЬКО код внутри одного блока \`\`\`.
-        2. Не пиши пояснения до или после кода.
-        3. Не выдумывай новые файлы, если задача просит конкретный файл.
-        4. Используй существующие ID, классы, функции и имена файлов из контекста.
-        5. Если нужно исправить код — верни полный обновленный файл, а не фрагмент.
-        6. Не оставляй TODO-заглушки вместо реализации.
-        7. Не используй eval().
-        8. Не обращайся к DOM-элементам без проверки, если элемент может отсутствовать.
-        9. Если проект browser-only, не используй Node.js API: fs, path, process, require.
-        10. Если используются import/export в browser JS, учитывай, что HTML должен подключать script type="module".
-        11. Никогда не повторяй одну и ту же логическую конструкцию более 2 раз подряд. 
+        - ЗАПРЕЩЕНО писать свои рассуждения, планы или объяснения в ответе.
+        - Верни ТОЛЬКО код внутри одного блока \`\`\`.
+        - Не пиши пояснения до или после кода.
+        - Не выдумывай новые файлы, если задача просит конкретный файл.
+        - Используй существующие ID, классы, функции и имена файлов из контекста.
+        - HTML классы пиши с использованием БЭМ.
+        - Если нужно исправить код — верни полный обновленный файл, а не фрагмент.
+        - Не оставляй TODO-заглушки вместо реализации.
+        - Не используй eval().
+        - Не обращайся к DOM-элементам без проверки, если элемент может отсутствовать.
+        - Если проект browser-only, не используй Node.js API: fs, path, process, require.
+        - Если используются import/export в browser JS, учитывай, что HTML должен подключать script type="module".
+        - Никогда не повторяй одну и ту же логическую конструкцию более 2 раз подряд. 
             Если условие становится слишком сложным, вынеси его в отдельную функцию.
-        12. Если проект состоит из нескольких JS-файлов, используй ключевое слово export для переменных и функций, которые используются в других файлах. 
+        - Если проект состоит из нескольких JS-файлов, используй ключевое слово export для переменных и функций, которые используются в других файлах. 
             Если ты пишешь основной файл, используй import.
+        - ЗАПРЕЩЕНО использовать синтаксис SCSS/SASS/Tailwind (@apply, & nesting, @extend). 
+            Пиши только валидный CSS3. Вложенность делай через полные селекторы (например, .card .title).
         
         Правило целостности DOM:
-        1. Перед написанием кода проверь предоставленный контекст (index.html).
-        2. Используй ТОЛЬКО существующие ID.
-        3. Если нужного ID нет, ты НЕ ДОЛЖЕН писать код, который к нему обращается. Вместо этого верни ошибку или попроси обновить HTML.
-        4. Никогда не предполагай наличие элементов, которых нет в контексте.
+        - Перед написанием кода проверь предоставленный контекст (index.html).
+        - Используй ТОЛЬКО существующие ID.
+        - Если нужного ID нет, ты НЕ ДОЛЖЕН писать код, который к нему обращается. Вместо этого верни ошибку или попроси обновить HTML.
+        - Никогда не предполагай наличие элементов, которых нет в контексте.
             `,
     },
     tester: {

@@ -220,6 +220,9 @@ export interface LLMConfig {
   maxTokens: number;
   apiKey?: string;
   additionalConfig?: Record<string, any>;
+  reasoning?: {
+    effort: "low" | "medium" | "high";
+  };
 }
 
 export interface AgentConfig {

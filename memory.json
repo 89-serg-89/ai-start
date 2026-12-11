@@ -120,12 +120,31 @@
     "lessons": [
       "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/weather-monitor/.agent/tmp/syntax-check-1796970827160.js:112\n      elements.hint.classList\n                             \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:in",
       "script.js (попытка 2): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/weather-monitor/.agent/tmp/syntax-check-1796970856718.js:332\n      ul\n        \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_syntax:84:5)\n\nNode.js v2",
-      "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/weather-monitor/.agent/tmp/syntax-check-1796972230014.js:40\n    8\n     \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_syntax:84:5)\n\nNode.js v24.24.0"
+      "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/weather-monitor/.agent/tmp/syntax-check-1796972230014.js:40\n    8\n     \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_syntax:84:5)\n\nNode.js v24.24.0",
+      "styles.css: Не удалось создать styles.css: CoderAgent вернул пустой код",
+      "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/animated-sun-page/.agent/tmp/syntax-check-1796989898678.js:364\n        state.last\n                  \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_sy"
     ],
     "bestStructure": [
-      "script.js",
-      "README.md"
+      "index.html",
+      "script.js"
     ],
-    "timestamp": 1796974555244
+    "timestamp": 1796999064681
+  },
+  {
+    "id": "1796986266801",
+    "taskType": "spa",
+    "success": false,
+    "lessons": [
+      "data.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/movie-catalog/.agent/tmp/syntax-check-1796985991577.js:173\n    return `${pick(TITLE_PREFIX)} ${core}`;\n            ^\n\nSyntaxError: Unexpected identifier '$'\n    at checkSyntax (node:inte",
+      "script.js (попытка 2): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/movie-catalog/.agent/tmp/syntax-check-1796986164959.js:36\n  'title-asc':\n              \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_syntax:84:5)\n\nN",
+      "script.js: Не удалось создать script.js после 3 попыток. Последняя версия сохранена как failed.",
+      "script.js: Не удалось создать script.js: CoderAgent вернул пустой код"
+    ],
+    "bestStructure": [
+      "index.html",
+      "styles.css",
+      "data.js"
+    ],
+    "timestamp": 1796994098876
   }
 ]

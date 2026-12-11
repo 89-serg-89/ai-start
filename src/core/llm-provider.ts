@@ -29,6 +29,7 @@ class PolzaProvider implements LLMProvider {
       messages: messages as any,
       temperature: this.config.temperature,
       max_tokens: this.config.maxTokens,
+      reasoning_effort: this.config.reasoning?.effort || "medium",
     });
     return completion.choices[0]?.message?.content || "";
   }

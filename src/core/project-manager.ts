@@ -389,18 +389,6 @@ export class ProjectManager {
       console.warn("✅ Откат завершён, проект в исходном состоянии");
     }
 
-    if (success && changedFiles.length > 0 && git.isInitialized()) {
-      console.log("\n📦 Git: создаю коммит изменений...");
-      const commitMessage = `Refine: ${changeRequest.substring(0, 100)}${changeRequest.length > 100 ? "..." : ""}`;
-      const commitResult = await git.commit(commitMessage);
-
-      if (commitResult.success) {
-        console.log(`✅ Git: создан коммит доработки`);
-      } else {
-        console.warn(`⚠️ Git: не удалось создать коммит: ${commitResult.stderr}`);
-      }
-    }
-
     // 7. История правок в манифесте
     const entry: RefinementEntry = {
       id: refinementId,
@@ -421,6 +409,18 @@ export class ProjectManager {
       success,
       lessons: allLessons,
     });
+
+    if (success && changedFiles.length > 0 && git.isInitialized()) {
+      console.log("\n📦 Git: создаю коммит изменений...");
+      const commitMessage = `Refine: ${changeRequest.substring(0, 100)}${changeRequest.length > 100 ? "..." : ""}`;
+      const commitResult = await git.commit(commitMessage);
+
+      if (commitResult.success) {
+        console.log(`✅ Git: создан коммит доработки`);
+      } else {
+        console.warn(`⚠️ Git: не удалось создать коммит: ${commitResult.stderr}`);
+      }
+    }
 
     if (!success) {
       return {
