@@ -85,7 +85,6 @@ export class ProjectManager {
       cmd,
       this.context,
       this.messageBus,
-      3,
     );
 
     const sortedFiles = this.sortFilesByDependencies(plan.files);
@@ -120,38 +119,42 @@ export class ProjectManager {
     console.log("\n🧪 ProjectManager: запуск интеграционного тестирования...");
 
     const logsDir = path.join(workspace.getWorkspacePath(), ".agent", "logs");
-    const browserTest = new BrowserTestTool(workspace.getWorkspacePath(), logsDir);
 
-    const integrationTester = new IntegrationTesterAgent(
-      LLMProviderFactory.create(this.config.tester.llmConfig),
-      this.config.tester.systemPrompt, // Можно создать отдельный промпт для integration tester
-      workspace,
-      browserTest,
-      this.context,
-      this.messageBus,
-    );
-
-    const smokeResult = await integrationTester.execute({
-      projectName: plan.projectName,
-      requirements,
-    });
-
-    if (smokeResult.success && smokeResult.data) {
-      if (smokeResult.data.passed) {
-        console.log("✅ Smoke test пройден успешно!");
-      } else {
-        console.warn("⚠️ Smoke test не прошёл, но проект сохранён");
-        console.warn(`   Ошибок: ${smokeResult.data.totalErrors}`);
-        console.warn(`   Отчёт: ${smokeResult.data.summary}`);
-
-        // Добавляем информацию о smoke test в lessons для будущих прогонов
-        if (smokeResult.data.criticalErrors.length > 0) {
-          const lesson = `Smoke test errors in ${plan.projectName}: ${smokeResult.data.criticalErrors.slice(0, 3).join("; ")}`;
-          this.context.setMetadata("lessons", lesson);
-        }
-      }
+    if (failedFiles.length > 0) {
+      console.warn("⚠️ Пропускаю smoke test, так как есть критические ошибки в файлах.");
     } else {
-      console.error("❌ Ошибка при выполнении smoke test:", smokeResult.error);
+      const browserTest = new BrowserTestTool(workspace.getWorkspacePath(), logsDir);
+      const integrationTester = new IntegrationTesterAgent(
+        LLMProviderFactory.create(this.config.tester.llmConfig),
+        this.config.tester.systemPrompt, // Можно создать отдельный промпт для integration tester
+        workspace,
+        browserTest,
+        this.context,
+        this.messageBus,
+      );
+
+      const smokeResult = await integrationTester.execute({
+        projectName: plan.projectName,
+        requirements,
+      });
+
+      if (smokeResult.success && smokeResult.data) {
+        if (smokeResult.data.passed) {
+          console.log("✅ Smoke test пройден успешно!");
+        } else {
+          console.warn("⚠️ Smoke test не прошёл, но проект сохранён");
+          console.warn(`   Ошибок: ${smokeResult.data.totalErrors}`);
+          console.warn(`   Отчёт: ${smokeResult.data.summary}`);
+
+          // Добавляем информацию о smoke test в lessons для будущих прогонов
+          if (smokeResult.data.criticalErrors.length > 0) {
+            const lesson = `Smoke test errors in ${plan.projectName}: ${smokeResult.data.criticalErrors.slice(0, 3).join("; ")}`;
+            this.context.setMetadata("lessons", lesson);
+          }
+        }
+      } else {
+        console.error("❌ Ошибка при выполнении smoke test:", smokeResult.error);
+      }
     }
 
     const manifest = await workspace.readManifest();
@@ -280,7 +283,6 @@ export class ProjectManager {
       cmd,
       this.context,
       this.messageBus,
-      3,
     );
 
     const changedFiles: string[] = [];
@@ -315,7 +317,9 @@ export class ProjectManager {
 
     const logsDir = path.join(workspace.getWorkspacePath(), ".agent", "logs");
 
-    if (changedFiles.length > 0) {
+    if (failedFiles.length > 0) {
+      console.warn("⚠️ Пропускаю smoke test, так как есть критические ошибки в файлах.");
+    } else {
       const allFiles = await this.collectCreatedFiles(workspace, await workspace.listProjectFiles());
       await teamLead.integrateFiles(allFiles);
 

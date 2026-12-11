@@ -93,16 +93,25 @@
   {
     "id": "1796970258404",
     "taskType": "api-client",
-    "success": false,
+    "success": true,
     "lessons": [
-      "script.js: Не удалось создать script.js: CoderAgent вернул пустой код"
+      "script.js: Не удалось создать script.js: CoderAgent вернул пустой код",
+      "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/movie-search/.agent/tmp/syntax-check-1796980105583.js:152\n    if (!\n         \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_syntax:84:5)\n\nNode.js v24",
+      "script.js (попытка 2): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/movie-search/.agent/tmp/syntax-check-1796980137795.js:271\n    if (!state.query)\n                     \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_s",
+      "script.js (попытка 3): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/movie-search/.agent/tmp/syntax-check-1796980177349.js:206\n    if (!has\n            \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_syntax:84:5)\n\nNode.",
+      "script.js: Не удалось создать script.js после 3 попыток. Последняя версия сохранена как failed.",
+      "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/movie-search/.agent/tmp/syntax-check-1796981012896.js:59\n    const nodes = getElements();\n                                \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:",
+      "script.js (попытка 2): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/movie-search/.agent/tmp/syntax-check-1796981049685.js:107\n    const text\n              \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_syntax:84:5)\n\nN",
+      "script.js (попытка 3): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/movie-search/.agent/tmp/syntax-check-1796981079085.js:198\n    params.set('type', 'movie');\n                                \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node",
+      "script.js (попытка 4): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/movie-search/.agent/tmp/syntax-check-1796981135074.js:119\n    const nodes = get\n                     \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_s"
     ],
     "bestStructure": [
       "index.html",
       "styles.css",
+      "script.js",
       "README.md"
     ],
-    "timestamp": 1796970258404
+    "timestamp": 1796981196499
   },
   {
     "id": "1796970927126",
