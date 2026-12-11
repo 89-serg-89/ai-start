@@ -25,16 +25,20 @@ export function getSystemConfig(): SystemConfig {
     },
     architect: {
       name: "Architect",
-      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.5, 2000),
+      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.5, 4000),
       systemPrompt: `Ты Senior Architect. 
         КРИТИЧЕСКОЕ ПРАВИЛО: Мы работаем в среде "Vanilla Browser" (без сборщиков, без Node.js).
         1. ЗАПРЕЩЕНО использовать .ts, .jsx, .vue файлы. Только .html, .css, .js.
         2. Вся логика должна быть доступна через глобальную область видимости или через <script type="module"> с явными import/export.
+        3. Ты создаешь план файлов. Для каждого файла ты должен явно прописать, какие ID и Class Names он использует.
+        4. Если ты создаешь index.html, ты ОБЯЗАН включить в него все ID, которые будут использоваться в script.js (например, weather-card, error-box, loader).
+        5. Если ты создаешь script.js, ты ОБЯЗАН использовать только те ID, которые уже есть в index.html или которые ты сам только что запланировал в index.html.
+        6. Запрещено придумывать ID в JS, если их нет в HTML."
         `,
     },
     coder: {
       name: "CoderAgent",
-      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.2, 2500),
+      llmConfig: createPolzaConfig(process.env.CODER_MODEL || "meta-llama/llama-3.1-70b-instruct", 0.2, 6000),
       systemPrompt: `Ты Senior Developer.
 
         ПРАВИЛА:
@@ -51,16 +55,23 @@ export function getSystemConfig(): SystemConfig {
         11. Никогда не повторяй одну и ту же логическую конструкцию более 2 раз подряд. 
             Если условие становится слишком сложным, вынеси его в отдельную функцию.
         12. Если проект состоит из нескольких JS-файлов, используй ключевое слово export для переменных и функций, которые используются в других файлах. 
-            Если ты пишешь основной файл, используй import.`,
+            Если ты пишешь основной файл, используй import.
+        
+        Правило целостности DOM:
+        1. Перед написанием кода проверь предоставленный контекст (index.html).
+        2. Используй ТОЛЬКО существующие ID.
+        3. Если нужного ID нет, ты НЕ ДОЛЖЕН писать код, который к нему обращается. Вместо этого верни ошибку или попроси обновить HTML.
+        4. Никогда не предполагай наличие элементов, которых нет в контексте.
+            `,
     },
     tester: {
       name: "TesterAgent",
-      llmConfig: createPolzaConfig(process.env.TESTER_MODEL || "openai/gpt-4o-mini", 0.3, 1500),
+      llmConfig: createPolzaConfig(process.env.TESTER_MODEL || "openai/gpt-4o-mini", 0.3, 2500),
       systemPrompt: `Ты QA Engineer. Ищи ❌ КРИТИЧЕСКИЕ ошибки. Если код рабочий, но есть советы, пиши их в 💡 РЕКОМЕНДАЦИИ.`,
     },
     integrationTester: {
       name: "IntegrationTesterAgent",
-      llmConfig: createPolzaConfig(process.env.TESTER_MODEL || "openai/gpt-4o-mini", 0.3, 1500),
+      llmConfig: createPolzaConfig(process.env.TESTER_MODEL || "openai/gpt-4o-mini", 0.3, 2500),
       systemPrompt:
         process.env.INTEGRATION_TESTER_PROMPT ??
         `

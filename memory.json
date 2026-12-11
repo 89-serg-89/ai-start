@@ -89,5 +89,34 @@
       "styles.css"
     ],
     "timestamp": 1796902439891
+  },
+  {
+    "id": "1796970258404",
+    "taskType": "api-client",
+    "success": false,
+    "lessons": [
+      "script.js: Не удалось создать script.js: CoderAgent вернул пустой код"
+    ],
+    "bestStructure": [
+      "index.html",
+      "styles.css",
+      "README.md"
+    ],
+    "timestamp": 1796970258404
+  },
+  {
+    "id": "1796970927126",
+    "taskType": "website",
+    "success": true,
+    "lessons": [
+      "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/weather-monitor/.agent/tmp/syntax-check-1796970827160.js:112\n      elements.hint.classList\n                             \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:in",
+      "script.js (попытка 2): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/weather-monitor/.agent/tmp/syntax-check-1796970856718.js:332\n      ul\n        \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_syntax:84:5)\n\nNode.js v2",
+      "script.js (попытка 1): Синтаксическая ошибка JS (node --check, exit 1): /app/workspace/weather-monitor/.agent/tmp/syntax-check-1796972230014.js:40\n    8\n     \n\nSyntaxError: Unexpected end of input\n    at checkSyntax (node:internal/main/check_syntax:84:5)\n\nNode.js v24.24.0"
+    ],
+    "bestStructure": [
+      "script.js",
+      "README.md"
+    ],
+    "timestamp": 1796974555244
   }
 ]

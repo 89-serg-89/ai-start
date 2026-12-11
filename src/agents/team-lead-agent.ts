@@ -34,7 +34,7 @@ export class TeamLeadAgent {
     cmd: CommandTool,
     context: SharedContext,
     messageBus: MessageBus,
-    maxRetries = 3,
+    maxRetries = 6,
   ) {
     this.workspace = workspace;
     this.cmd = cmd;

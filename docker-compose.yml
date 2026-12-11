@@ -12,7 +12,12 @@ services:
     # === АРГУМЕНТЫ ЗАПУСКА ===
     # Меняй эту строку, чтобы запустить другую задачу
     # Формат: [команда_режима, "аргументы"]
-    command: ["refine", "./workspace/news-feed-api", "Стилизуй кнопку смены темы в современном стиле"]
+    command:
+      [
+        "refine",
+        "./workspace/weather-monitor",
+        "Убери отправку запроса на получение погоды по вводу в поле. Запрос должен уходить при клике на кнопку",
+      ]
 
     # npm start -- new "Новостная лента с API jsonplaceholder.typicode.com/posts"
     # npm start -- refine ./workspace/<slug> "Добавь пагинацию по 10 постов"
