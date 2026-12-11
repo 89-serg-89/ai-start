@@ -170,7 +170,7 @@ export class ProjectManager {
 
     if (success) {
       console.log("\n📦 ProjectManager: инициализация git репозитория...");
-      const git = new GitTool(workspace, logsDir);
+      const git = new GitTool(workspace, cmd);
       const initResult = await git.init();
 
       if (initResult.success) {
@@ -351,7 +351,7 @@ export class ProjectManager {
 
     const success = failedFiles.length === 0 && changedFiles.length > 0 && smokePassed;
 
-    const git = new GitTool(workspace, logsDir);
+    const git = new GitTool(workspace, cmd);
 
     if (!git.isInitialized()) {
       console.log("ℹ️ Git: пытаюсь инициализировать репозиторий...");

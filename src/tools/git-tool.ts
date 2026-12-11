@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs/promises";
 import path from "path";
 import { WorkspaceTool } from "../tools/workspace-tool";
+import { CommandTool } from "./command-tool.js";
 
 /**
  * Результат выполнения git-команды
@@ -35,12 +36,12 @@ export interface GitCommitInfo {
  */
 export class GitTool {
   private readonly workspace: WorkspaceTool;
-  private readonly logsDir: string;
+  private readonly cmd: CommandTool;
   private initialized: boolean = false;
 
-  constructor(workspace: WorkspaceTool, logsDir: string) {
+  constructor(workspace: WorkspaceTool, cmd: CommandTool) {
     this.workspace = workspace;
-    this.logsDir = logsDir;
+    this.cmd = cmd;
   }
 
   /**
@@ -210,70 +211,17 @@ export class GitTool {
    * Выполнить git команду с логированием
    */
   private async executeGitCommand(command: string): Promise<GitResult> {
-    return new Promise((resolve) => {
-      const fullCommand = `git ${command}`;
-      console.log(`⚙️ [GitTool] exec: ${fullCommand}`);
+    const match = command.match(/(?:[^\s"]+|"[^"]*")+/g);
+    const args = match ? match.map((arg) => arg.replace(/^"|"$/g, "")) : [];
 
-      // Улучшенный парсинг: разбивает по пробелам, но сохраняет текст в кавычках как один аргумент
-      const match = command.match(/(?:[^\s"]+|"[^"]*")+/g);
-      const args = match ? match.map((arg) => arg.replace(/^"|"$/g, "")) : [];
+    const result = await this.cmd.execute("git", args);
 
-      let stdout = "";
-      let stderr = "";
-
-      const proc = spawn("git", args, {
-        cwd: this.workspace.getWorkspacePath(),
-        timeout: 30000,
-        env: { ...process.env },
-      });
-
-      proc.stdout.on("data", (chunk: Buffer) => {
-        stdout += chunk.toString();
-      });
-
-      proc.stderr.on("data", (chunk: Buffer) => {
-        stderr += chunk.toString();
-      });
-
-      proc.on("close", async (code) => {
-        const result: GitResult = {
-          success: code === 0,
-          stdout: stdout.trim(),
-          stderr: stderr.trim(),
-          exitCode: code,
-        };
-
-        await this.writeLog({
-          command: fullCommand,
-          timestamp: new Date().toISOString(),
-          result,
-        });
-
-        if (!result.success && result.stderr) {
-          console.error(`❌ [GitTool] Ошибка: ${result.stderr}`);
-        }
-
-        resolve(result);
-      });
-
-      proc.on("error", async (err) => {
-        const result: GitResult = {
-          success: false,
-          stdout: "",
-          stderr: err.message,
-          exitCode: null,
-        };
-
-        await this.writeLog({
-          command: fullCommand,
-          timestamp: new Date().toISOString(),
-          result,
-        });
-
-        console.error(`❌ [GitTool] Ошибка процесса: ${err.message}`);
-        resolve(result);
-      });
-    });
+    return {
+      success: result.success,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      exitCode: result.exitCode,
+    };
   }
 
   /**
